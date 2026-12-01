@@ -1,6 +1,6 @@
 {
   "name": "@monetizepay/node",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Node.js library for the Monetize.Pay API, by ZeroPoint.",
   "license": "Apache-2.0",
   "author": "ZeroPoint LLC",

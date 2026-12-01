@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.1 (unreleased)
+## 0.2.1 (12/01/2026)
 
 An aborted wait no longer keeps the Node.js process alive. Cancelling `advanceAndWait` between
 reads, or a request during its retry wait, already ended the call at once, but the wait's timer
