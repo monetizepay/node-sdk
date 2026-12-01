@@ -28,7 +28,7 @@ export class TestHelperMerchants extends Resource {
 
 /** @internal */
 export interface Timers {
-  sleep: (ms: number) => Promise<void>;
+  sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
   now: () => number;
 }
 
@@ -146,10 +146,11 @@ export class TestClocks extends Resource {
       signal.addEventListener('abort', onAbort, { once: true });
     });
     try {
-      await Promise.race([this.#timers.sleep(ms), stop]);
+      await Promise.race([this.#timers.sleep(ms, signal), stop]);
     } finally {
       signal.removeEventListener('abort', onAbort!);
     }
+    if (signal.aborted) throw aborted();
   }
 
   /** Cancels every subscription on the clock, deletes its customers where it can, then the clock. */

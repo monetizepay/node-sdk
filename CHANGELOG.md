@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1 (unreleased)
+
+An aborted wait no longer keeps the Node.js process alive. Cancelling `advanceAndWait` between
+reads, or a request during its retry wait, already ended the call at once, but the wait's timer
+ran on (up to `pollMs` or `Retry-After`). The wait now clears its timer on abort.
+
 ## 0.2.0 (12/01/2026)
 
 Billing: products, prices (with discount preview), coupons, promotion codes, hosted checkout

@@ -74,7 +74,8 @@ export interface HttpConfig {
   maxRetries: number;
   maxRetryWaitMs: number;
   fetch: typeof fetch;
-  sleep: (ms: number) => Promise<void>;
+  /** Resolves after `ms`; may end early (and must clear its timer) when `signal` aborts. */
+  sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
   now: () => number;
 }
 
@@ -397,10 +398,12 @@ export class HttpClient {
       signal.addEventListener('abort', onAbort, { once: true });
     });
     try {
-      await Promise.race([this.#config.sleep(ms), aborted]);
+      await Promise.race([this.#config.sleep(ms, signal), aborted]);
     } finally {
       signal.removeEventListener('abort', onAbort!);
     }
+    // A sleep that ended early on the abort counts as aborted, whichever promise settled first.
+    if (signal.aborted) throw new AbortedWhileWaiting();
   }
 
   #checkShape(data: unknown, call: Call, isWrite: boolean, lastResponse: LastResponse): void {

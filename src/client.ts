@@ -35,9 +35,26 @@ export interface MonetizePayOptions {
   /** A fetch implementation. Default: the global fetch (Node 18+). */
   fetch?: typeof fetch;
   /** @internal Tests only. */
-  sleep?: (ms: number) => Promise<void>;
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   /** @internal Tests only. */
   now?: () => number;
+}
+
+/**
+ * The default wait: resolves after `ms`, or at once when `signal` aborts, and clears its timer
+ * then, so a cancelled wait never keeps the process alive. The caller decides what an abort means.
+ */
+function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise<void>((resolve) => {
+    if (signal?.aborted) return resolve();
+    const done = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal?.addEventListener('abort', done, { once: true });
+  });
 }
 
 const KEY_PATTERN = /^zp_(test|live)_[A-Za-z0-9_]{1,200}$/;
@@ -119,7 +136,7 @@ export class MonetizePay {
     if (typeof fetchImpl !== 'function') throw new TypeError('No fetch is available: use Node 18 or later, or pass options.fetch.');
 
     this.livemode = apiKey.startsWith('zp_live_');
-    const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+    const sleep = options.sleep ?? abortableSleep;
     const now = options.now ?? (() => Date.now());
     const http = new HttpClient({
       apiKey,
