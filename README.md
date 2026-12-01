@@ -199,4 +199,5 @@ key only; with a live key they refuse before sending.
 
 ## License
 
-MIT
+Apache License 2.0, copyright ZeroPoint LLC. See `LICENSE` and `NOTICE`. The license does not
+grant use of the Monetize.Pay or ZeroPoint names or marks.
