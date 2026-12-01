@@ -2,6 +2,7 @@
 import MonetizePayDefault, {
   MonetizePay, OutcomeUnknownError, PaymentError, readPaymentOutcome, constructEvent,
   type Payment, type PaymentOutcome, type Event, type WithResponse, type RequestOptions,
+  type Subscription, type Invoice, type TestClock, type CheckoutSession, type BillingEventType,
 } from '@monetizepay/node';
 
 const mp: MonetizePay = new MonetizePayDefault('zp_test_x');
@@ -25,6 +26,17 @@ async function main(nonce: string): Promise<void> {
   }
   const event: Event = constructEvent(Buffer.from('{}'), 't=1,v1=00', ['whsec_0123456789abcdef']);
   for await (const p of mp.payments.listAll({ merchant_id: 'mch_1' })) { const id: string = p.id; void id; }
-  void outcome; void replayed; void event;
+  const session: CheckoutSession = await mp.checkout.sessions.create({
+    mode: 'subscription', line_items: [{ price: 'price_1', quantity: 1 }], client_reference_id: 'u_1', success_url: 'https://a.example.com',
+  });
+  const sub: Subscription = await mp.subscriptions.create({ customer: 'cus_1', items: [{ price: 'price_1' }], default_payment_method: 'pm_1' });
+  // @ts-expect-error a subscription needs a saved card
+  await mp.subscriptions.create({ customer: 'cus_1', items: [{ price: 'price_1' }] });
+  // @ts-expect-error only always_invoice exists
+  await mp.subscriptions.update(sub.id, { proration_behavior: 'none' });
+  const paid: Invoice = await mp.invoices.pay('in_1', { payment_method: 'pm_2' }, { idempotencyKey: 'pay-in_1-2' });
+  const clock: TestClock = await mp.testHelpers.testClocks.advanceAndWait('clock_1', 2, { timeoutMs: 60_000 });
+  const type: BillingEventType = 'invoice.payment_failed';
+  void outcome; void replayed; void event; void session; void paid; void clock; void type;
 }
 void main;

@@ -7,7 +7,7 @@
  *   and the same body bytes. A new key is never made for a retry.
  * - Retries follow the guides' retry tables only: no answer, 502 processor_unavailable,
  *   500 internal_error (once), 503 temporarily_unavailable, 409 idempotency_in_progress,
- *   409 payment_in_progress, and 429; each waits at least its Retry-After. Nothing else is
+ *   409 payment_in_progress, 409 subscription_changed, and 429; each waits at least its Retry-After. Nothing else is
  *   retried, and a write without a key (webhook test, ping, simulate...) is never retried.
  * - An answer that does not decide a write throws OutcomeUnknownError, never a decline.
  * - Every body and query is run through the card-number guard before it is sent.
@@ -90,6 +90,17 @@ export interface Call {
   expect?: readonly string[];
   /** POST /v1/payments: its errors carry the reference and may mean a payment exists. */
   paymentCreate?: { platformReference: string };
+  /**
+   * Codes that leave this route's own charge unknown, beyond the shared sets (for example
+   * 409 checkout_outcome_unknown on the checkout confirm helper, where it is the answer for
+   * this request's unresolved charge; on checkout create and expire it is an ordinary conflict).
+   */
+  unknownCodes?: readonly string[];
+  /**
+   * A POST the API documents as writing nothing (previews): a failure is a ConnectionError or
+   * the API error, never OutcomeUnknownError. It is still never retried (it takes no key).
+   */
+  readOnly?: boolean;
   options?: RequestOptions;
 }
 
@@ -113,6 +124,9 @@ const RETRY_CODES = new Set([
   'temporarily_unavailable',
   'idempotency_in_progress',
   'payment_in_progress',
+  // POST /v1/subscriptions/{id}: "the subscription changed while the request ran; retry the
+  // same request" (Retry-After 1).
+  'subscription_changed',
 ]);
 
 /**
@@ -127,12 +141,24 @@ const UNKNOWN_CODES = new Set([
   'payment_resume_method_unusable',
 ]);
 
+/**
+ * Billing codes that leave a keyed write's charge unknown (subscription create, plan change,
+ * invoice pay, checkout confirm): the same key resumes it. On a write without a key (invoice
+ * void) they only mean "not now", so they are not counted there.
+ */
+const KEYED_UNKNOWN_CODES = new Set([
+  'invoice_reconciling',
+  'invoice_payment_in_progress',
+]);
+
 /** 5xx codes that decide the request: nothing was sent or changed. */
 const DEFINITE_5XX = new Set([
   'temporarily_unavailable',
   'sandbox_processor_unconfigured',
   'processor_not_connected',
   'connect_unavailable',
+  // Test clock advance while billing is paused: refused before the clock is touched.
+  'billing_paused',
 ]);
 
 /**
@@ -311,7 +337,7 @@ export class HttpClient {
       });
     }
 
-    const isWrite = call.method !== 'GET';
+    const isWrite = call.method !== 'GET' && !call.readOnly;
     const canRetry = call.keyUse !== 'unkeyed';
     const started = this.#config.now();
     let attempt = 0;
@@ -470,6 +496,8 @@ export class HttpClient {
       const error = result.error;
       const status = error.statusCode ?? 0;
       const unknown = isWrite && (UNKNOWN_CODES.has(error.code) || status === 408 ||
+        (call.keyUse === 'keyed' && KEYED_UNKNOWN_CODES.has(error.code)) ||
+        Boolean(call.unknownCodes?.includes(error.code)) ||
         (status >= 500 && !DEFINITE_5XX.has(error.code)));
       if (!unknown) return error;
       return new OutcomeUnknownError({

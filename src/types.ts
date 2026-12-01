@@ -350,6 +350,8 @@ export interface CustomerCreateParams {
   phone?: string | null;
   description?: string | null;
   metadata?: Metadata;
+  /** Test mode only: put the customer (and its subscriptions) on a test clock (`clock_...`). */
+  test_clock?: string | null;
 }
 
 export interface CustomerUpdateParams {
@@ -415,6 +417,11 @@ export interface WebhookEndpoint {
   description: string | null;
   event_types: string[];
   active: boolean;
+  /** Also send `Stripe-Signature` (same value as `ZeroPoint-Signature`). */
+  stripe_signature_header?: boolean;
+  /** Deliver Stripe-shaped event payloads (changes every delivery to this endpoint). */
+  stripe_compatible_payload?: boolean;
+  api_version?: string | null;
 }
 
 /** Returned by create and rotate-secret only: `secret` is shown exactly once. */
@@ -430,6 +437,11 @@ export interface WebhookEndpointCreateParams {
    */
   event_types?: string[];
   description?: string | null;
+  /** Also send `Stripe-Signature`. Leave off for a URL that still receives real Stripe deliveries. */
+  stripe_signature_header?: boolean | null;
+  /** Deliver Stripe-shaped payloads. An endpoint serves every merchant of the platform. */
+  stripe_compatible_payload?: boolean | null;
+  api_version?: string | null;
 }
 
 export interface WebhookEndpointUpdateParams {
@@ -437,6 +449,9 @@ export interface WebhookEndpointUpdateParams {
   event_types?: string[] | null;
   description?: string | null;
   active?: boolean | null;
+  stripe_signature_header?: boolean | null;
+  stripe_compatible_payload?: boolean | null;
+  api_version?: string | null;
 }
 
 export interface WebhookTestParams {
