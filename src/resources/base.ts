@@ -1,3 +1,4 @@
+import { looksLikeCardNumber } from '../card-guard.js';
 import { InvalidRequestError, MonetizePayError, PermissionError } from '../errors.js';
 import type { Call, HttpClient, LastResponse, RequestOptions } from '../http.js';
 import type { ListPage } from '../types.js';
@@ -9,7 +10,8 @@ const ID_PATTERN = /^[A-Za-z0-9_]{1,40}$/;
 
 /** @internal An id that goes into a path: opaque, at most 40 letters, digits and underscores. */
 export function pathId(param: string, value: unknown): string {
-  if (typeof value !== 'string' || !ID_PATTERN.test(value)) {
+  // Ids are prefixed ULIDs; a card-shaped value is never an id and never goes into a URL.
+  if (typeof value !== 'string' || !ID_PATTERN.test(value) || looksLikeCardNumber(value)) {
     throw new InvalidRequestError({
       message: `${param} must be an id (letters, digits and underscores, at most 40).`,
       type: 'invalid_request',

@@ -107,6 +107,8 @@ The key used is on `lastResponse.idempotencyKey` and on every error as `error.id
   the cause of a refusal (`error.idempotentReplayed` is true on a stored one), send again with a
   new key: for a payment, keep the same `platform_reference`; for a full refund after
   `409 not_settled_use_void` and a settle, pass a new `idempotencyKey`.
+- Only a repeated refusal is flagged `idempotentReplayed`; the first one is not. A stored refund
+  answer (for example state `failed`) shows it on `lastResponse.idempotentReplayed`.
 - Expiry is not permission to repeat an uncertain money action: read the payment or refund first.
 
 ## Retries
@@ -177,6 +179,7 @@ secrets: `constructEvent(body, header, [newSecret, oldSecret])`. The timestamp t
 | `UpstreamError` | 502, 503 from the payments network or a merchant's connection |
 | `InternalError` | 500 |
 | `ConnectionError` | a read with no answer |
+| `MonetizePayError` with code `aborted_before_send` | the `signal` was aborted before the first send: nothing was sent |
 | `OutcomeUnknownError` | a write whose outcome is unknown (above) |
 | `SignatureVerificationError` | a webhook that does not verify |
 

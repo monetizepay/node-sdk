@@ -130,7 +130,7 @@ export class Payments extends Resource {
     if (amount !== undefined && (!Number.isSafeInteger(amount) || amount < 1)) {
       throw new InvalidRequestError({ message: 'amount_cents must be a positive whole number of cents.', type: 'invalid_request', code: 'parameter_invalid', param: 'amount_cents' });
     }
-    if (amount !== undefined && options?.idempotencyKey === undefined) {
+    if (amount !== undefined && (options?.idempotencyKey === undefined || options.idempotencyKey === null)) {
       throw new InvalidRequestError({
         message: 'A partial refund needs an idempotencyKey: one per logical refund, stored with it and ' +
           'reused only to retry that refund. Nothing was sent.',

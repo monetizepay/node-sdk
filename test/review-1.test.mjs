@@ -222,3 +222,25 @@ test('L6: such an answer above the size bound is refused', async () => {
   const { mp } = client([() => response], { maxRetries: 0 });
   await assert.rejects(mp.payments.retrieve('pay_01'), ConnectionError);
 });
+
+// ---- Recheck 1: N1, N2, N3
+
+test('N1: a null idempotencyKey does not get a partial refund past the rule', async () => {
+  const { mp, fetch } = client([]);
+  await assert.rejects(mp.payments.refund('pay_01', { amount_cents: 5 }, { idempotencyKey: null }), (e) => e.code === 'idempotency_key_required');
+  assert.equal(fetch.calls.length, 0);
+});
+
+test('N2: a card-shaped id never goes into a URL', async () => {
+  const { mp, fetch } = client([]);
+  await assert.rejects(mp.payments.retrieve('4111111111111111'), InvalidRequestError);
+  assert.equal(fetch.calls.length, 0);
+});
+
+test('N3: values serialized through toJSON or boxed strings are guarded as sent', async () => {
+  const { mp, fetch } = client([]);
+  await assert.rejects(mp.payments.create({ ...KEYED, description: { toJSON: () => '4242424242424242' } }), InvalidRequestError);
+  // eslint-disable-next-line no-new-wrappers
+  await assert.rejects(mp.payments.create({ ...KEYED, description: new String('4242424242424242') }), InvalidRequestError);
+  assert.equal(fetch.calls.length, 0);
+});

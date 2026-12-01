@@ -271,6 +271,7 @@ export class HttpClient {
     let key: string | null = null;
     if (call.keyUse === 'keyed') {
       key = options.idempotencyKey ?? call.defaultKey ?? randomKey();
+      // (A null idempotencyKey is treated as absent.)
       if (!KEY_PATTERN.test(key)) {
         throw invalid('idempotencyKey must be 1 to 255 visible ASCII characters.', 'Idempotency-Key');
       }
@@ -280,10 +281,6 @@ export class HttpClient {
     if (options.account !== undefined && !ACCOUNT_PATTERN.test(options.account)) {
       throw invalid('account must be a merchant id (mch_...).', 'ZeroPoint-Account');
     }
-
-    // Card data never leaves this process: every value of the body and the query is checked.
-    guardPayload(call.body);
-    guardPayload(call.query);
 
     const url = `${this.#config.baseUrl}${call.path}${encodeQuery(call.query)}`;
     const headers: Record<string, string> = {
@@ -297,6 +294,10 @@ export class HttpClient {
       body = JSON.stringify(call.body);
       headers['Content-Type'] = 'application/json';
     }
+    // Card data never leaves this process: every value of what is actually sent (the serialized
+    // body, so toJSON and boxed values are seen as sent, and the query) is checked.
+    guardPayload(body === undefined ? undefined : JSON.parse(body));
+    guardPayload(call.query);
     if (key) headers['Idempotency-Key'] = key;
     if (options.account) headers['ZeroPoint-Account'] = options.account;
 
