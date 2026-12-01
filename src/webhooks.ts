@@ -92,7 +92,8 @@ function check(header: unknown, body: unknown, keys: Buffer[], tolerance: number
 }
 
 /**
- * True when `signatureHeader` (the `ZeroPoint-Signature` header) signs `rawBody` with one of the
+ * True when `signatureHeader` (the `MonetizePay-Signature` header; deliveries
+ * also carry the same value as `ZeroPoint-Signature`) signs `rawBody` with one of the
  * secrets, within the tolerance. Untrusted input never throws; a bad configuration does.
  */
 export function verifyWebhookSignature(
@@ -120,7 +121,7 @@ export function constructEvent(
   const keys = checkSecrets(secrets);
   const { tolerance, now } = checkOptions(options);
   const failure = check(signatureHeader, rawBody, keys, tolerance, now);
-  if (failure === 'header_invalid') throw new SignatureVerificationError('The ZeroPoint-Signature header is missing or malformed.', failure);
+  if (failure === 'header_invalid') throw new SignatureVerificationError('The MonetizePay-Signature header is missing or malformed.', failure);
   if (failure === 'body_invalid') throw new SignatureVerificationError('The body must be the raw request bytes, at most 1 MiB.', failure);
   if (failure === 'timestamp_outside_tolerance') throw new SignatureVerificationError('The signature timestamp is outside the tolerance.', failure);
   if (failure) throw new SignatureVerificationError('No signature matches the body.', failure);

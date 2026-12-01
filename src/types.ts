@@ -417,7 +417,7 @@ export interface WebhookEndpoint {
   description: string | null;
   event_types: string[];
   active: boolean;
-  /** Also send `Stripe-Signature` (same value as `ZeroPoint-Signature`). */
+  /** Also send `Stripe-Signature` (same value as `MonetizePay-Signature`). */
   stripe_signature_header?: boolean;
   /** Deliver Stripe-shaped event payloads (changes every delivery to this endpoint). */
   stripe_compatible_payload?: boolean;

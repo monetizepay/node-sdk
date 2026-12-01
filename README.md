@@ -155,10 +155,11 @@ value.
 import express from 'express';
 import { constructEvent, isSampleEvent, SignatureVerificationError } from '@monetizepay/node';
 
-app.post('/webhooks/zeropoint', express.raw({ type: 'application/json' }), async (req, res) => {
+app.post('/webhooks/monetizepay', express.raw({ type: 'application/json' }), async (req, res) => {
   let event;
   try {
-    event = constructEvent(req.body, req.get('ZeroPoint-Signature'), process.env.WEBHOOK_SECRET);
+    const signature = req.get('MonetizePay-Signature') ?? req.get('ZeroPoint-Signature');
+    event = constructEvent(req.body, signature, process.env.WEBHOOK_SECRET);
   } catch (error) {
     if (error instanceof SignatureVerificationError) return res.sendStatus(401);
     throw error;
@@ -169,6 +170,10 @@ app.post('/webhooks/zeropoint', express.raw({ type: 'application/json' }), async
   res.sendStatus(200);
 });
 ```
+
+Deliveries carry the signature as `MonetizePay-Signature` and, with the same value, as the older
+`ZeroPoint-Signature`; the fallback above also covers a server that predates the new name.
+`constructEvent` takes the header value either way.
 
 Verify the raw body bytes, never a re-serialized object. During a secret rotation pass both
 secrets: `constructEvent(body, header, [newSecret, oldSecret])`. The timestamp tolerance is

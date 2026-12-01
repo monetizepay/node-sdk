@@ -54,7 +54,10 @@ export interface RequestOptions {
    * key with the same body to retry. Left out, the SDK makes one (see the README).
    */
   idempotencyKey?: string;
-  /** The merchant (`mch_...`) a request acts on, sent as the `ZeroPoint-Account` header. */
+  /**
+   * The merchant (`mch_...`) a request acts on, sent as the `MonetizePay-Account` header (and,
+   * with the same value, the older `ZeroPoint-Account` name, until every server accepts the new one).
+   */
   account?: string;
   /** Per-call timeout for each attempt, in milliseconds. */
   timeoutMs?: number;
@@ -306,7 +309,7 @@ export class HttpClient {
       throw invalid('This call takes no Idempotency-Key.', 'Idempotency-Key', 'parameter_unavailable');
     }
     if (options.account !== undefined && !ACCOUNT_PATTERN.test(options.account)) {
-      throw invalid('account must be a merchant id (mch_...).', 'ZeroPoint-Account');
+      throw invalid('account must be a merchant id (mch_...).', 'MonetizePay-Account');
     }
 
     const url = `${this.#config.baseUrl}${call.path}${encodeQuery(call.query)}`;
@@ -326,7 +329,11 @@ export class HttpClient {
     guardPayload(body === undefined ? undefined : JSON.parse(body));
     guardPayload(call.query);
     if (key) headers['Idempotency-Key'] = key;
-    if (options.account) headers['ZeroPoint-Account'] = options.account;
+    if (options.account) {
+      // Both names, same value: a server that predates MonetizePay-Account still reads the old one.
+      headers['MonetizePay-Account'] = options.account;
+      headers['ZeroPoint-Account'] = options.account;
+    }
 
     if (signal?.aborted) {
       throw new MonetizePayError({
