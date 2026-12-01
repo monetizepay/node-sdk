@@ -2,8 +2,9 @@
 
 The Node.js library for the Monetize.Pay API. Monetize.Pay, by ZeroPoint.
 
-Typed calls for merchants, terminals, payments, refunds, customers, saved cards, webhooks and
-events, with the payment safety rules built in: an idempotency key on every write that takes
+Typed calls for merchants, terminals, payments, refunds, customers, saved cards, webhooks,
+events and billing (catalog, hosted checkout, subscriptions, invoices, the customer portal and
+test clocks), with the payment safety rules built in: an idempotency key on every write that takes
 one, retries that reuse it, and an outcome that is never guessed.
 
 - Node.js 18 or later. No runtime dependencies.
@@ -94,6 +95,7 @@ body. Pass your own with `{ idempotencyKey }`, or let the library choose:
 | `payments.void` | `sdk:void:{payment_id}` |
 | `payments.cancel` | `sdk:cancel:{payment_id}` |
 | `paymentMethods.create` | a SHA-256 of the merchant, customer and nonce |
+| `subscriptions.create`, `subscriptions.update`, `invoices.pay` | a random key per call, reused for that call's retries |
 | other creates | a random key, reused for that call's retries |
 
 The key used is on `lastResponse.idempotencyKey` and on every error as `error.idempotencyKey`.
@@ -110,6 +112,13 @@ The key used is on `lastResponse.idempotencyKey` and on every error as `error.id
 - Only a repeated refusal is flagged `idempotentReplayed`; the first one is not. A stored refund
   answer (for example state `failed`) shows it on `lastResponse.idempotentReplayed`.
 - Expiry is not permission to repeat an uncertain money action: read the payment or refund first.
+- Billing: if your process can stop between sending `subscriptions.create` and reading its
+  answer, pass your own key, stored with the purchase before the call. A new key is a new
+  subscription (the merchant's `subscription_guard`, default `product`, refuses a second live
+  subscription to the same product for the same customer; `customer` refuses any second one;
+  `off` refuses nothing). After a lost answer, resend with the same
+  key or list the customer's subscriptions. `invoices.pay` keeps a decline under its key: after
+  the customer changes the card, use a new key.
 
 ## Retries
 
@@ -119,7 +128,7 @@ Inside one call, with the same key and body, `maxRetries` times (default 2, at m
 |---|---|
 | No answer, `502 processor_unavailable`, `503 temporarily_unavailable` | Yes, after 1 s, then 4 s, or `Retry-After` if longer |
 | `500 internal_error` | Once |
-| `409 idempotency_in_progress`, `409 payment_in_progress`, `429` | Yes, after `Retry-After` |
+| `409 idempotency_in_progress`, `409 payment_in_progress`, `409 subscription_changed` (on `subscriptions.update`), `429` | Yes, after `Retry-After` |
 | A `Retry-After` longer than `maxRetryWaitMs` (default 10 s) | No: thrown at once with `error.retryAfter` |
 | Every other answer | No |
 
@@ -192,10 +201,71 @@ const page = await mp.payments.list({ merchant_id, limit: 100 });
 for await (const event of mp.events.listAll({ types: ['payment.succeeded'], since })) { /* ... */ }
 ```
 
+## Billing
+
+Billing runs in test mode until Monetize.Pay switches it on for your platform (a live merchant
+answers `billing_unavailable`). Amounts are integer cents. Guides: https://docs.monetize.pay
+("Sell a subscription in five calls").
+
+```js
+await mp.billingSettings.update({ timezone: 'America/Chicago', subscription_guard: 'customer' }, { account: merchantId });
+const product = await mp.products.create({ merchant_id: merchantId, name: 'Pro' });
+const price = await mp.prices.create({
+  merchant_id: merchantId, product: product.id, unit_amount: 2900, currency: 'usd',
+  recurring: { interval: 'month' }, lookup_key: 'pro_monthly',
+});
+
+// When the signed-in user presses Subscribe: redirect them to session.url (303).
+const session = await mp.checkout.sessions.create({
+  merchant_id: merchantId, mode: 'subscription',
+  line_items: [{ price: price.id, quantity: 1 }],
+  client_reference_id: user.id, // one stable value per buyer
+  success_url: 'https://example.com/account?session_id={CHECKOUT_SESSION_ID}',
+  cancel_url: 'https://example.com/pricing',
+});
+
+// Manage billing button: redirect at once; the link works once, for 5 minutes.
+const portal = await mp.billingPortal.sessions.create({ customer: customerId, return_url: 'https://example.com/account' });
+```
+
+- Grant access from the webhook (`checkout.session.completed`, `customer.subscription.*`), never
+  on the success redirect. Gate on `subscription.status`, never on `current_period_end`.
+- Calls that move money: `subscriptions.create`, `subscriptions.update` (an upgrade is charged
+  now), `invoices.pay`. An unknown outcome throws `OutcomeUnknownError` (including
+  `invoice_reconciling` and `invoice_payment_in_progress`): it is not a decline. A
+  `customer.subscription.updated` that only changes `payment_hold` means a charge is being
+  confirmed: do nothing.
+- A billing 402 is a `PaymentError`; `declined` is true only for a card decline. The others are
+  not declines: `payment_method_blocked` (nothing was sent; use another card),
+  `partial_approval` (the partial sale is voided, which may not be confirmed yet: use another card, and do not say nothing was charged), `duplicate_transaction`
+  (do not ask for another card), `payment_failed` on a plan change (nothing charged; the plan
+  is unchanged).
+- `subscriptions.cancel`, `cancelScheduledChange` and `invoices.void` take no key and are sent
+  once: `409 subscription_changed` or `409 invoice_changed` means nothing changed, so call again.
+- On `checkout.sessions.create`, `409 checkout_outcome_unknown`, `409 subscription_create_unresolved` and
+  `409 subscription_exists` are never retried: wait, or send the customer to the portal.
+- Monetize.Pay sends no email to your customers: send reminders and receipts from the events.
+
 ## Test helpers
 
-`mp.sandbox.terminals.simulate(...)` and `mp.testHelpers.merchants.settle(...)` work with a test
-key only; with a live key they refuse before sending.
+These work with a test key only; with a live key they refuse before sending.
+
+- `mp.sandbox.terminals.simulate(...)`, `mp.testHelpers.merchants.settle(...)`
+- `mp.testHelpers.checkout.sessions.confirm(sessionId, { card: 'tok_visa', email })`: pay a
+  checkout with no browser.
+- Test clocks: `mp.testHelpers.testClocks.create`, `advance`, `retrieve`, `list`,
+  `delete`, and `advanceAndWait`:
+
+```js
+const clock = await mp.testHelpers.testClocks.create({ frozen_time: Math.floor(Date.now() / 1000) });
+// customers.create({ merchant_id, test_clock: clock.id }), save tok_visa, subscriptions.create(...)
+const after = await mp.testHelpers.testClocks.advanceAndWait(clock.id, sub.current_period_end + 60);
+// after.status === 'ready'; a short stop says why in after.status_details.last_advance.stopped
+```
+
+- `mp.testHelpers.paymentMethods.failNextCharges(pmId, { outcome: 'card_declined', count: 4 })`,
+  `liftCardBlock(pmId)` and `mp.testHelpers.invoices.resolveHold(invoiceId)` rehearse declines
+  and unknown outcomes.
 
 ## License
 

@@ -9,7 +9,15 @@ import {
 } from './http.js';
 import { Customers, Me, Merchants, PaymentMethods, Terminals } from './resources/accounts.js';
 import { Payments, Refunds, SandboxTerminals } from './resources/payments.js';
-import { TestHelperMerchants } from './resources/test-helpers.js';
+import { BillingPortalSessions, BillingSettingsResource, CheckoutSessions, Invoices, Subscriptions } from './resources/billing.js';
+import { Coupons, Prices, Products, PromotionCodes } from './resources/catalog.js';
+import {
+  TestClocks,
+  TestHelperCheckoutSessions,
+  TestHelperInvoices,
+  TestHelperMerchants,
+  TestHelperPaymentMethods,
+} from './resources/test-helpers.js';
 import { Deliveries, Events, WebhookEndpoints, Webhooks } from './resources/webhooks.js';
 
 export interface MonetizePayOptions {
@@ -76,7 +84,22 @@ export class MonetizePay {
   readonly events: Events;
   readonly webhooks: Webhooks;
   readonly sandbox: { readonly terminals: SandboxTerminals };
-  readonly testHelpers: { readonly merchants: TestHelperMerchants };
+  readonly products: Products;
+  readonly prices: Prices;
+  readonly coupons: Coupons;
+  readonly promotionCodes: PromotionCodes;
+  readonly checkout: { readonly sessions: CheckoutSessions };
+  readonly subscriptions: Subscriptions;
+  readonly invoices: Invoices;
+  readonly billingPortal: { readonly sessions: BillingPortalSessions };
+  readonly billingSettings: BillingSettingsResource;
+  readonly testHelpers: {
+    readonly merchants: TestHelperMerchants;
+    readonly testClocks: TestClocks;
+    readonly checkout: { readonly sessions: TestHelperCheckoutSessions };
+    readonly invoices: TestHelperInvoices;
+    readonly paymentMethods: TestHelperPaymentMethods;
+  };
 
   constructor(apiKey: string, options: MonetizePayOptions = {}) {
     if (typeof apiKey !== 'string' || !KEY_PATTERN.test(apiKey)) {
@@ -96,6 +119,8 @@ export class MonetizePay {
     if (typeof fetchImpl !== 'function') throw new TypeError('No fetch is available: use Node 18 or later, or pass options.fetch.');
 
     this.livemode = apiKey.startsWith('zp_live_');
+    const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+    const now = options.now ?? (() => Date.now());
     const http = new HttpClient({
       apiKey,
       baseUrl: checkBaseUrl(options.baseUrl ?? DEFAULT_BASE_URL),
@@ -103,8 +128,8 @@ export class MonetizePay {
       maxRetries,
       maxRetryWaitMs,
       fetch: fetchImpl,
-      sleep: options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))),
-      now: options.now ?? (() => Date.now()),
+      sleep,
+      now,
     });
     // The key lives only inside the transport: not enumerable here, never in an error.
     const live = this.livemode;
@@ -120,6 +145,21 @@ export class MonetizePay {
     this.events = new Events(http, live);
     this.webhooks = new Webhooks();
     this.sandbox = Object.freeze({ terminals: new SandboxTerminals(http, live) });
-    this.testHelpers = Object.freeze({ merchants: new TestHelperMerchants(http, live) });
+    this.products = new Products(http, live);
+    this.prices = new Prices(http, live);
+    this.coupons = new Coupons(http, live);
+    this.promotionCodes = new PromotionCodes(http, live);
+    this.checkout = Object.freeze({ sessions: new CheckoutSessions(http, live) });
+    this.subscriptions = new Subscriptions(http, live);
+    this.invoices = new Invoices(http, live);
+    this.billingPortal = Object.freeze({ sessions: new BillingPortalSessions(http, live) });
+    this.billingSettings = new BillingSettingsResource(http, live);
+    this.testHelpers = Object.freeze({
+      merchants: new TestHelperMerchants(http, live),
+      testClocks: new TestClocks(http, live, { sleep, now }),
+      checkout: Object.freeze({ sessions: new TestHelperCheckoutSessions(http, live) }),
+      invoices: new TestHelperInvoices(http, live),
+      paymentMethods: new TestHelperPaymentMethods(http, live),
+    });
   }
 }
