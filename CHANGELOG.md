@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.0 (12/01/2026)
 
 Billing: products, prices (with discount preview), coupons, promotion codes, hosted checkout
 sessions, subscriptions (create, plan change, cancel, scheduled change), invoices (pay, void,
