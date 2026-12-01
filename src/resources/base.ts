@@ -1,4 +1,4 @@
-import { InvalidRequestError, MonetizePayError, OutcomeUnknownError, PermissionError } from '../errors.js';
+import { InvalidRequestError, MonetizePayError, PermissionError } from '../errors.js';
 import type { Call, HttpClient, LastResponse, RequestOptions } from '../http.js';
 import type { ListPage } from '../types.js';
 
@@ -44,21 +44,8 @@ export abstract class Resource {
 
   /** @internal */
   protected async call<T>(call: Call): Promise<WithResponse<T>> {
+    // The transport has checked that a 2xx answer is an object of the expected kind.
     const { data, lastResponse } = await this.#http.request<T>(call);
-    if (data === null || typeof data !== 'object') {
-      const init = {
-        message: 'The answer is not an object.',
-        type: 'response_invalid',
-        code: 'response_invalid',
-        statusCode: lastResponse.statusCode,
-        requestId: lastResponse.requestId,
-        idempotencyKey: lastResponse.idempotencyKey,
-      };
-      // A write answered with something unreadable may still have been acted on.
-      throw call.method === 'GET'
-        ? new MonetizePayError(init)
-        : new OutcomeUnknownError({ ...init, platformReference: call.platformReference ?? null });
-    }
     Object.defineProperty(data, 'lastResponse', { value: lastResponse, enumerable: false });
     return data as WithResponse<T>;
   }
@@ -73,16 +60,17 @@ export abstract class Resource {
         path,
         query: { ...query, cursor, starting_after: startingAfter },
         keyUse: 'read',
+        expect: ['list'],
         ...(options ? { options } : {}),
       });
-      if (page.object !== 'list' || !Array.isArray(page.data)) {
+      if (!Array.isArray(page.data)) {
         throw new MonetizePayError({ message: 'The answer is not a list.', type: 'response_invalid', code: 'response_invalid' });
       }
       for (const item of page.data) yield item;
       if (!page.has_more) return;
-      if (typeof page.next_cursor !== 'string' || !page.next_cursor) {
+      if (typeof page.next_cursor !== 'string' || !page.next_cursor || page.next_cursor === cursor) {
         throw new MonetizePayError({
-          message: 'The list says it has more but gives no next_cursor.',
+          message: 'The list says it has more but gives no new next_cursor.',
           type: 'response_invalid',
           code: 'response_invalid',
         });

@@ -42,7 +42,7 @@ test('no answer on a payment, retries used up: OutcomeUnknownError, never a decl
   assert.ok(!(error instanceof PaymentError));
   assert.equal(error.outcomeUnknown, true);
   assert.equal(error.code, 'connection_error');
-  assert.equal(error.idempotencyKey, 'sdk:payment:mch_01:ord_a1');
+  assert.match(error.idempotencyKey, /^sdk_[0-9a-f-]{36}$/);
   assert.equal(error.platformReference, 'ord_a1');
   assert.equal(fetch.calls.length, 3);
 });

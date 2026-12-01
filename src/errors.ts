@@ -42,6 +42,11 @@ export interface MonetizePayErrorInit {
   headers?: Record<string, string>;
   raw?: ApiErrorBody | null;
   cause?: unknown;
+  platformReference?: string | null;
+  paymentMayExist?: boolean;
+  idempotentReplayed?: boolean;
+  /** False when the route can never answer a decline as an error (POST /v1/payments). */
+  declinable?: boolean;
 }
 
 /** Base class of every error this library throws. */
@@ -66,6 +71,24 @@ export class MonetizePayError extends Error {
   readonly headers: Readonly<Record<string, string>>;
   /** The API's `error` object as sent, when there was one. */
   readonly raw: ApiErrorBody | null;
+  /** The `platform_reference` of a payment request, on every error from `payments.create`. */
+  readonly platformReference: string | null;
+  /**
+   * True when a payment may already exist for this order although this answer does not say how
+   * it ended: always on OutcomeUnknownError, and on `payments.create` for
+   * `platform_reference_in_use`, `payment_resume_mismatch`, `idempotency_key_reused`, 408, and a
+   * 409 with Retry-After. Read the payment by its reference (`payments.findByReference`) before
+   * doing anything else, and never start a new payment for the same order on a guess.
+   */
+  readonly paymentMayExist: boolean;
+  /**
+   * True when this error is a stored answer replayed for the Idempotency-Key (header
+   * `Idempotent-Replayed`). The service keeps refusals under their key for 24 hours: after fixing
+   * the cause, send again with a new key (for a payment, the same `platform_reference`).
+   */
+  readonly idempotentReplayed: boolean;
+  /** @internal */
+  protected readonly declinable: boolean;
 
   constructor(init: MonetizePayErrorInit) {
     super(init.message, init.cause === undefined ? undefined : { cause: init.cause });
@@ -79,6 +102,10 @@ export class MonetizePayError extends Error {
     this.idempotencyKey = init.idempotencyKey ?? null;
     this.headers = Object.freeze({ ...(init.headers ?? {}) });
     this.raw = init.raw ?? null;
+    this.platformReference = init.platformReference ?? null;
+    this.paymentMayExist = init.paymentMayExist ?? false;
+    this.idempotentReplayed = init.idempotentReplayed ?? false;
+    this.declinable = init.declinable ?? true;
   }
 }
 
@@ -108,9 +135,12 @@ export const DECLINE_ERROR_CODES: ReadonlySet<string> = new Set([
 
 /** 402: the request was refused with a payment error. `declined` says whether it is a decline. */
 export class PaymentError extends MonetizePayError {
-  /** True only for a proven decline (DECLINE_ERROR_CODES). `terminal_offline` is not one. */
+  /**
+   * True only for a proven decline (DECLINE_ERROR_CODES), and never on `payments.create`, where a
+   * decline is a `201` payment with `state: failed`. `terminal_offline` is not a decline.
+   */
   get declined(): boolean {
-    return DECLINE_ERROR_CODES.has(this.code);
+    return this.declinable && DECLINE_ERROR_CODES.has(this.code);
   }
 }
 /** 502 or 503 from the payments network or a merchant's processor connection. */
@@ -132,13 +162,7 @@ export class ConnectionError extends MonetizePayError {}
  */
 export class OutcomeUnknownError extends MonetizePayError {
   override readonly outcomeUnknown = true;
-  /** The `platform_reference` of the payment request, when it had one. */
-  readonly platformReference: string | null;
-
-  constructor(init: MonetizePayErrorInit & { platformReference?: string | null }) {
-    super(init);
-    this.platformReference = init.platformReference ?? null;
-  }
+  override readonly paymentMayExist = true;
 }
 
 /** A webhook whose signature, timestamp or body did not verify. Answer it with 401. */

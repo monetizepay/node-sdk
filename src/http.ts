@@ -4,14 +4,16 @@
  *
  * Rules built in (never weaken them):
  * - A write that needs an Idempotency-Key always has one, and every retry of it reuses that key
- *   and the same body. A new key is never made for a retry.
+ *   and the same body bytes. A new key is never made for a retry.
  * - Retries follow the guides' retry tables only: no answer, 502 processor_unavailable,
- *   500 internal_error, 503 temporarily_unavailable, 409 idempotency_in_progress,
+ *   500 internal_error (once), 503 temporarily_unavailable, 409 idempotency_in_progress,
  *   409 payment_in_progress, and 429; each waits at least its Retry-After. Nothing else is
  *   retried, and a write without a key (webhook test, ping, simulate...) is never retried.
  * - An answer that does not decide a write throws OutcomeUnknownError, never a decline.
+ * - Every body and query is run through the card-number guard before it is sent.
  */
 import { randomUUID } from 'node:crypto';
+import { guardPayload } from './card-guard.js';
 import {
   ConnectionError,
   InvalidRequestError,
@@ -19,6 +21,7 @@ import {
   OutcomeUnknownError,
   errorClassFor,
   type ApiErrorBody,
+  type MonetizePayErrorInit,
 } from './errors.js';
 import { VERSION } from './version.js';
 
@@ -57,7 +60,10 @@ export interface RequestOptions {
   timeoutMs?: number;
   /** Per-call retries, 0 to 3. */
   maxRetries?: number;
-  /** Aborts the call. An aborted write throws OutcomeUnknownError: it may have been sent. */
+  /**
+   * Aborts the call. Aborted before the first send, nothing was sent. Aborted later, a write
+   * throws OutcomeUnknownError: it may have been sent.
+   */
   signal?: AbortSignal;
 }
 
@@ -80,8 +86,10 @@ export interface Call {
   keyUse: KeyUse;
   /** The key to use when the caller gives none (a derived key); else a random one is made. */
   defaultKey?: string;
-  /** Kept on OutcomeUnknownError so the caller can look the payment up. */
-  platformReference?: string | null;
+  /** The `object` value(s) a 2xx answer must carry. */
+  expect?: readonly string[];
+  /** POST /v1/payments: its errors carry the reference and may mean a payment exists. */
+  paymentCreate?: { platformReference: string };
   options?: RequestOptions;
 }
 
@@ -89,6 +97,7 @@ export interface LastResponse {
   requestId: string | null;
   statusCode: number;
   idempotencyKey: string | null;
+  /** True when the answer is a stored one for this key: historical, re-read for the current state. */
   idempotentReplayed: boolean;
 }
 
@@ -118,6 +127,26 @@ const UNKNOWN_CODES = new Set([
   'payment_resume_method_unusable',
 ]);
 
+/** 5xx codes that decide the request: nothing was sent or changed. */
+const DEFINITE_5XX = new Set([
+  'temporarily_unavailable',
+  'sandbox_processor_unconfigured',
+  'processor_not_connected',
+  'connect_unavailable',
+]);
+
+/**
+ * Answers to POST /v1/payments that say a payment may already exist under the reference or key,
+ * without saying how it ended (accept-a-keyed-payment: "A non-2xx answer does not prove nothing
+ * was charged: when a payment already exists under this platform_reference, read it before
+ * doing anything else").
+ */
+const PAYMENT_MAY_EXIST_CODES = new Set([
+  'platform_reference_in_use',
+  'payment_resume_mismatch',
+  'idempotency_key_reused',
+]);
+
 const KEY_PATTERN = /^[\x21-\x7e]{1,255}$/;
 const ACCOUNT_PATTERN = /^mch_[A-Za-z0-9_]{1,36}$/;
 
@@ -139,6 +168,10 @@ function headerRecord(headers: Headers): Record<string, string> {
   return out;
 }
 
+function invalid(message: string, param: string | null, code = 'parameter_invalid'): InvalidRequestError {
+  return new InvalidRequestError({ message, type: 'invalid_request', code, param });
+}
+
 function encodeQuery(query: Record<string, unknown> | undefined): string {
   if (!query) return '';
   const params = new URLSearchParams();
@@ -147,12 +180,7 @@ function encodeQuery(query: Record<string, unknown> | undefined): string {
     const values = Array.isArray(value) ? value : [value];
     for (const v of values) {
       if (typeof v !== 'string' && typeof v !== 'number' && typeof v !== 'boolean') {
-        throw new InvalidRequestError({
-          message: `${name} must be a string, number or boolean.`,
-          type: 'invalid_request',
-          code: 'parameter_invalid',
-          param: name,
-        });
+        throw invalid(`${name} must be a string, number or boolean.`, name);
       }
       params.append(name, String(v));
     }
@@ -166,30 +194,42 @@ class ResponseUnreadable extends Error {}
 async function readBody(response: Response): Promise<unknown> {
   const declared = Number(response.headers.get('content-length'));
   if (Number.isFinite(declared) && declared > MAX_RESPONSE_BYTES) {
-    await Promise.resolve(response.body?.cancel()).catch(() => {});
+    await Promise.resolve((response.body as ReadableStream | null)?.cancel?.()).catch(() => {});
     throw new ResponseUnreadable('response too large');
   }
-  if (!response.body) throw new ResponseUnreadable('empty response');
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > MAX_RESPONSE_BYTES) {
-        await Promise.resolve(reader.cancel()).catch(() => {});
-        throw new ResponseUnreadable('response too large');
+  let bytes: Uint8Array;
+  const body = response.body as ReadableStream<Uint8Array> | null;
+  if (body && typeof body.getReader === 'function') {
+    const reader = body.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > MAX_RESPONSE_BYTES) {
+          await Promise.resolve(reader.cancel()).catch(() => {});
+          throw new ResponseUnreadable('response too large');
+        }
+        chunks.push(value);
       }
-      chunks.push(value);
+    } catch (error) {
+      if (error instanceof ResponseUnreadable) throw error;
+      throw new ResponseUnreadable('connection lost while reading the response');
     }
-  } catch (error) {
-    if (error instanceof ResponseUnreadable) throw error;
-    throw new ResponseUnreadable('connection lost while reading the response');
+    bytes = Buffer.concat(chunks);
+  } else {
+    // A fetch whose body is not a web stream (node-fetch style): read it whole, then bound it.
+    try {
+      bytes = new Uint8Array(await response.arrayBuffer());
+    } catch {
+      throw new ResponseUnreadable('connection lost while reading the response');
+    }
+    if (bytes.byteLength > MAX_RESPONSE_BYTES) throw new ResponseUnreadable('response too large');
   }
   try {
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   } catch {
     throw new ResponseUnreadable('response is not JSON');
   }
@@ -201,10 +241,13 @@ function isErrorBody(value: unknown): value is { error: ApiErrorBody } {
 }
 
 /** One attempt's result. */
+type NoAnswerReason = 'timeout' | 'connection_error' | 'response_unreadable' | 'aborted';
 type Attempt =
   | { kind: 'ok'; status: number; data: unknown; headers: Headers }
   | { kind: 'api_error'; error: MonetizePayError }
-  | { kind: 'no_answer'; reason: 'timeout' | 'connection_error' | 'response_unreadable' | 'aborted'; status: number | null; requestId: string | null; cause: unknown };
+  | { kind: 'no_answer'; reason: NoAnswerReason; status: number | null; requestId: string | null; retryAfter: number | null; cause: unknown };
+
+class AbortedWhileWaiting extends Error {}
 
 export class HttpClient {
   // Private: logging a client must never print the API key.
@@ -220,7 +263,8 @@ export class HttpClient {
     const timeoutMs = options.timeoutMs ?? this.#config.timeoutMs;
     checkRetries(maxRetries);
     checkTimeout(timeoutMs);
-    if (options.signal !== undefined && !(options.signal instanceof AbortSignal)) {
+    const signal = options.signal;
+    if (signal !== undefined && !(signal instanceof AbortSignal)) {
       throw new TypeError('signal must be an AbortSignal.');
     }
 
@@ -228,29 +272,18 @@ export class HttpClient {
     if (call.keyUse === 'keyed') {
       key = options.idempotencyKey ?? call.defaultKey ?? randomKey();
       if (!KEY_PATTERN.test(key)) {
-        throw new InvalidRequestError({
-          message: 'idempotencyKey must be 1 to 255 visible ASCII characters.',
-          type: 'invalid_request',
-          code: 'parameter_invalid',
-          param: 'Idempotency-Key',
-        });
+        throw invalid('idempotencyKey must be 1 to 255 visible ASCII characters.', 'Idempotency-Key');
       }
     } else if (options.idempotencyKey !== undefined) {
-      throw new InvalidRequestError({
-        message: 'This call takes no Idempotency-Key.',
-        type: 'invalid_request',
-        code: 'parameter_unavailable',
-        param: 'Idempotency-Key',
-      });
+      throw invalid('This call takes no Idempotency-Key.', 'Idempotency-Key', 'parameter_unavailable');
     }
     if (options.account !== undefined && !ACCOUNT_PATTERN.test(options.account)) {
-      throw new InvalidRequestError({
-        message: 'account must be a merchant id (mch_...).',
-        type: 'invalid_request',
-        code: 'parameter_invalid',
-        param: 'ZeroPoint-Account',
-      });
+      throw invalid('account must be a merchant id (mch_...).', 'ZeroPoint-Account');
     }
+
+    // Card data never leaves this process: every value of the body and the query is checked.
+    guardPayload(call.body);
+    guardPayload(call.query);
 
     const url = `${this.#config.baseUrl}${call.path}${encodeQuery(call.query)}`;
     const headers: Record<string, string> = {
@@ -267,48 +300,103 @@ export class HttpClient {
     if (key) headers['Idempotency-Key'] = key;
     if (options.account) headers['ZeroPoint-Account'] = options.account;
 
+    if (signal?.aborted) {
+      throw new MonetizePayError({
+        message: 'The request was aborted before it was sent. Nothing was sent.',
+        type: 'aborted',
+        code: 'aborted_before_send',
+        idempotencyKey: key,
+        cause: signal.reason,
+      });
+    }
+
     const isWrite = call.method !== 'GET';
     const canRetry = call.keyUse !== 'unkeyed';
     const started = this.#config.now();
     let attempt = 0;
+    let internalErrors = 0;
     for (;;) {
-      const result = await this.#send(call.method, url, headers, body, timeoutMs, options.signal);
+      const result = await this.#send(call.method, url, headers, body, timeoutMs, signal, key, call);
       if (result.kind === 'ok') {
-        const requestId = result.headers.get('request-id');
-        return {
-          data: result.data as T,
-          lastResponse: {
-            requestId,
-            statusCode: result.status,
-            idempotencyKey: key,
-            idempotentReplayed: result.headers.get('idempotent-replayed') === 'true',
-          },
+        const lastResponse: LastResponse = {
+          requestId: result.headers.get('request-id'),
+          statusCode: result.status,
+          idempotencyKey: key,
+          idempotentReplayed: result.headers.get('idempotent-replayed') === 'true',
         };
+        this.#checkShape(result.data, call, isWrite, lastResponse);
+        return { data: result.data as T, lastResponse };
       }
 
-      const retryAfterMs = result.kind === 'api_error' && result.error.retryAfter !== null
-        ? result.error.retryAfter * 1000 : 0;
-      const retryable = canRetry && attempt < maxRetries && result.kind !== 'no_answer'
-        ? isRetryableError(result.error)
-        : canRetry && attempt < maxRetries && result.kind === 'no_answer' && result.reason !== 'aborted' &&
+      let retryable = false;
+      let retryAfterMs = 0;
+      if (canRetry && attempt < maxRetries) {
+        if (result.kind === 'api_error') {
+          const code = result.error.code;
+          retryable = result.error.statusCode === 429 || RETRY_CODES.has(code);
+          // errors guide: internal_error, "Retry once".
+          if (code === 'internal_error' && internalErrors >= 1) retryable = false;
+          retryAfterMs = (result.error.retryAfter ?? 0) * 1000;
+        } else {
           // No answer, a 5xx without our envelope (a proxy), or a 2xx that could not be read.
-          (result.status === null || result.status >= 500 || (result.status >= 200 && result.status < 300));
+          retryable = result.reason !== 'aborted' &&
+            (result.status === null || result.status >= 500 || (result.status >= 200 && result.status < 300));
+          retryAfterMs = (result.retryAfter ?? 0) * 1000;
+        }
+      }
       const wait = Math.max(BACKOFF_MS[attempt] ?? BACKOFF_MS[BACKOFF_MS.length - 1]!, retryAfterMs);
       const inWindow = this.#config.now() - started + wait <= RETRY_WINDOW_MS;
-      if (retryable && wait <= this.#config.maxRetryWaitMs && inWindow) {
-        attempt++;
-        await this.#config.sleep(wait);
-        if (options.signal?.aborted) {
-          throw this.#final({ kind: 'no_answer', reason: 'aborted', status: null, requestId: null, cause: options.signal.reason }, isWrite, key, call);
-        }
-        continue;
+      if (!(retryable && wait <= this.#config.maxRetryWaitMs && inWindow)) {
+        throw this.#final(result, isWrite, key, call);
       }
-      throw this.#final(result, isWrite, key, call);
+      if (result.kind === 'api_error' && result.error.code === 'internal_error') internalErrors++;
+      attempt++;
+      try {
+        await this.#wait(wait, signal);
+      } catch (error) {
+        if (!(error instanceof AbortedWhileWaiting)) throw error;
+        throw this.#final({ kind: 'no_answer', reason: 'aborted', status: null, requestId: null, retryAfter: null, cause: signal?.reason }, isWrite, key, call);
+      }
     }
   }
 
+  /** The retry wait, cut short by the caller's signal. */
+  async #wait(ms: number, signal: AbortSignal | undefined): Promise<void> {
+    if (!signal) return this.#config.sleep(ms);
+    if (signal.aborted) throw new AbortedWhileWaiting();
+    let onAbort: (() => void) | undefined;
+    const aborted = new Promise<never>((_, reject) => {
+      onAbort = () => reject(new AbortedWhileWaiting());
+      signal.addEventListener('abort', onAbort, { once: true });
+    });
+    try {
+      await Promise.race([this.#config.sleep(ms), aborted]);
+    } finally {
+      signal.removeEventListener('abort', onAbort!);
+    }
+  }
+
+  #checkShape(data: unknown, call: Call, isWrite: boolean, lastResponse: LastResponse): void {
+    const object = data !== null && typeof data === 'object' && !Array.isArray(data)
+      ? (data as { object?: unknown }).object : undefined;
+    const fits = data !== null && typeof data === 'object' && !Array.isArray(data) &&
+      (!call.expect || (typeof object === 'string' && call.expect.includes(object)));
+    if (fits) return;
+    const init: MonetizePayErrorInit = {
+      message: `The answer is not what this call returns${call.expect ? ` (${call.expect.join(' or ')})` : ''}.`,
+      type: 'response_invalid',
+      code: 'response_invalid',
+      statusCode: lastResponse.statusCode,
+      requestId: lastResponse.requestId,
+      idempotencyKey: lastResponse.idempotencyKey,
+      platformReference: call.paymentCreate?.platformReference ?? null,
+    };
+    // A write answered with something unexpected may still have been acted on.
+    throw isWrite ? new OutcomeUnknownError(init) : new MonetizePayError(init);
+  }
+
   async #send(method: string, url: string, headers: Record<string, string>, body: string | undefined,
-    timeoutMs: number, signal: AbortSignal | undefined): Promise<Attempt> {
+    timeoutMs: number, signal: AbortSignal | undefined, key: string | null, call: Call): Promise<Attempt> {
     const controller = new AbortController();
     let timedOut = false;
     const timer = setTimeout(() => {
@@ -328,24 +416,27 @@ export class HttpClient {
         response = await this.#config.fetch(url, init);
       } catch (cause) {
         const reason = timedOut ? 'timeout' : signal?.aborted ? 'aborted' : 'connection_error';
-        return { kind: 'no_answer', reason, status: null, requestId: null, cause };
+        return { kind: 'no_answer', reason, status: null, requestId: null, retryAfter: null, cause };
       }
       const requestId = response.headers.get('request-id');
+      const retryAfter = retryAfterSeconds(response.headers.get('retry-after'));
       let data: unknown;
       try {
         data = await readBody(response);
       } catch (cause) {
         const reason = timedOut ? 'timeout' : signal?.aborted ? 'aborted' : 'response_unreadable';
-        return { kind: 'no_answer', reason, status: response.status, requestId, cause };
+        return { kind: 'no_answer', reason, status: response.status, requestId, retryAfter, cause };
       }
       if (response.status >= 200 && response.status < 300) {
         return { kind: 'ok', status: response.status, data, headers: response.headers };
       }
       if (!isErrorBody(data)) {
-        return { kind: 'no_answer', reason: 'response_unreadable', status: response.status, requestId, cause: undefined };
+        return { kind: 'no_answer', reason: 'response_unreadable', status: response.status, requestId, retryAfter, cause: undefined };
       }
       const raw = data.error;
       const Cls = errorClassFor(raw.type, response.status);
+      const create = call.paymentCreate;
+      const status = response.status;
       return {
         kind: 'api_error',
         error: new Cls({
@@ -353,12 +444,17 @@ export class HttpClient {
           type: raw.type,
           code: raw.code,
           param: typeof raw.param === 'string' ? raw.param : null,
-          statusCode: response.status,
+          statusCode: status,
           requestId: requestId ?? (typeof raw.request_id === 'string' ? raw.request_id : null),
-          retryAfter: retryAfterSeconds(response.headers.get('retry-after')),
-          idempotencyKey: headers['Idempotency-Key'] ?? null,
+          retryAfter,
+          idempotencyKey: key,
           headers: headerRecord(response.headers),
           raw,
+          idempotentReplayed: response.headers.get('idempotent-replayed') === 'true',
+          platformReference: create?.platformReference ?? null,
+          paymentMayExist: Boolean(create) && (PAYMENT_MAY_EXIST_CODES.has(raw.code) || status === 408 ||
+            (status === 409 && retryAfter !== null)),
+          declinable: !create,
         }),
       };
     } finally {
@@ -368,10 +464,12 @@ export class HttpClient {
   }
 
   #final(result: Exclude<Attempt, { kind: 'ok' }>, isWrite: boolean, key: string | null, call: Call): MonetizePayError {
+    const platformReference = call.paymentCreate?.platformReference ?? null;
     if (result.kind === 'api_error') {
       const error = result.error;
       const status = error.statusCode ?? 0;
-      const unknown = isWrite && (UNKNOWN_CODES.has(error.code) || (status >= 500 && !DEFINITE_5XX.has(error.code)));
+      const unknown = isWrite && (UNKNOWN_CODES.has(error.code) || status === 408 ||
+        (status >= 500 && !DEFINITE_5XX.has(error.code)));
       if (!unknown) return error;
       return new OutcomeUnknownError({
         message: `The outcome of this request is unknown (${error.code}): it may have been acted on. ` +
@@ -385,7 +483,9 @@ export class HttpClient {
         idempotencyKey: key,
         headers: error.headers,
         raw: error.raw,
-        platformReference: call.platformReference ?? null,
+        idempotentReplayed: error.idempotentReplayed,
+        platformReference,
+        declinable: false,
         cause: error,
       });
     }
@@ -402,6 +502,7 @@ export class HttpClient {
         code: result.reason,
         statusCode: result.status,
         requestId: result.requestId,
+        retryAfter: result.retryAfter,
         cause: result.cause,
       });
     }
@@ -412,24 +513,13 @@ export class HttpClient {
       code: result.reason,
       statusCode: result.status,
       requestId: result.requestId,
+      retryAfter: result.retryAfter,
       idempotencyKey: key,
-      platformReference: call.platformReference ?? null,
+      platformReference,
+      declinable: false,
       cause: result.cause,
     });
   }
-}
-
-/** 5xx codes that decide the request: nothing was sent or changed. */
-const DEFINITE_5XX = new Set([
-  'temporarily_unavailable',
-  'sandbox_processor_unconfigured',
-  'processor_not_connected',
-  'connect_unavailable',
-]);
-
-function isRetryableError(error: MonetizePayError): boolean {
-  if (error.statusCode === 429) return true;
-  return RETRY_CODES.has(error.code);
 }
 
 /** @internal */

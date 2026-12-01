@@ -27,11 +27,12 @@ for (const [template, ops] of Object.entries(doc.paths)) {
   }
 }
 
-for (const [name, run] of routes) {
+for (const [name, run, , , , object] of routes) {
   const sent = [];
   const fetch = async (url, init) => {
     sent.push({ url: new URL(url), method: init.method, keyed: Boolean(init.headers['Idempotency-Key']) });
-    return new Response('{"object":"x","id":"x_1"}', { status: 200, headers: { 'content-type': 'application/json' } });
+    const body = { object, id: 'x_1', platform_reference: 'ord_1', amount_cents: 100, data: [], has_more: false, next_cursor: null };
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
   };
   await run(new MonetizePay('zp_test_check', { fetch, maxRetries: 0 }));
   for (const request of sent) {

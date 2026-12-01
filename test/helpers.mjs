@@ -26,7 +26,7 @@ export function fakeFetch(answers) {
     if (!queue.length) throw new Error('fakeFetch: no answer queued');
     let next = queue.shift();
     if (typeof next === 'function') next = await next(calls[calls.length - 1]);
-    if (next instanceof Response) return next;
+    if (next instanceof Response || typeof next.arrayBuffer === 'function') return next;
     if (next.throw) throw next.throw;
     return jsonResponse(next.status, next.body, next.headers);
   };
@@ -60,3 +60,8 @@ export const KEYED = Object.freeze({
   merchant_id: 'mch_01', amount_cents: 4900, currency: 'usd', platform_reference: 'ord_a1',
   method: 'keyed', nonce: 'nonce-SECRET-abc123',
 });
+
+/** A 2xx answer that fits any route: the given `object`, and what payments.create checks. */
+export function answerFor(object) {
+  return { status: 200, body: { object, id: 'x_1', platform_reference: 'ord_1', amount_cents: 100, data: [], has_more: false, next_cursor: null } };
+}

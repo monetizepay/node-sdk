@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { InvalidRequestError, MonetizePay, PermissionError, VERSION } from '../dist/esm/index.js';
-import { KEYED, LIVE_KEY, PAYMENT, TEST_KEY, client } from './helpers.mjs';
+import { KEYED, LIVE_KEY, PAYMENT, TEST_KEY, answerFor, client } from './helpers.mjs';
 import { routes } from './routes.mjs';
 
 const list = (data, has_more = false, next_cursor = null) => ({ status: 200, body: { object: 'list', data, has_more, next_cursor, url: '/v1/x' } });
-const obj = (body = { object: 'x', id: 'x_1' }) => ({ status: 200, body });
+const obj = (body = { object: 'platform', id: 'plat_1' }) => ({ status: 200, body });
 
 test('requests carry auth, accept, user agent and JSON body', async () => {
   const { mp, fetch } = client([{ status: 201, body: PAYMENT }]);
@@ -22,9 +22,9 @@ test('requests carry auth, accept, user agent and JSON body', async () => {
 });
 
 
-for (const [name, run, method, path, keyed = false] of routes) {
+for (const [name, run, method, path, keyed, object] of routes) {
   test(`${name}: ${method} ${path}${keyed ? ' with a key' : ''}`, async () => {
-    const { mp, fetch } = client([obj()]);
+    const { mp, fetch } = client([answerFor(object)]);
     await run(mp);
     const call = fetch.calls[0];
     assert.equal(call.method, method);

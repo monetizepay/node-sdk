@@ -448,7 +448,7 @@ export interface WebhookTestParams {
 export type DeliveryStatus = 'pending' | 'delivered' | 'failed' | 'dead';
 
 export interface Delivery {
-  object: 'delivery';
+  object: 'webhook_delivery';
   id: string;
   created: number;
   livemode: boolean;

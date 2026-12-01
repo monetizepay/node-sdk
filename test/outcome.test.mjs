@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readPaymentOutcome } from '../dist/esm/index.js';
 
-const p = (state, failure_code = null, partial_approval = null) => ({ state, failure_code, partial_approval });
+const p = (state, failure_code = null, partial_approval = null) => ({ state, failure_code, partial_approval, amount_refunded_cents: 0 });
 
 const cases = [
   [p('succeeded'), 'paid'],

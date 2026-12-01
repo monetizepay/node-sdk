@@ -1,4 +1,3 @@
-import { guardText } from '../card-guard.js';
 import type { RequestOptions } from '../http.js';
 import type {
   Deleted,
@@ -24,16 +23,15 @@ export class WebhookEndpoints extends Resource {
    */
   async create(params: WebhookEndpointCreateParams, options?: RequestOptions): Promise<WithResponse<WebhookEndpointWithSecret>> {
     requireParams('params', params);
-    guardText('description', params.description);
-    return this.call<WebhookEndpointWithSecret>({ method: 'POST', path: '/v1/webhooks', body: params, keyUse: 'keyed', ...opts(options) });
+    return this.call<WebhookEndpointWithSecret>({ method: 'POST', path: '/v1/webhooks', body: params, keyUse: 'keyed', expect: ['webhook_endpoint'], ...opts(options) });
   }
 
   async retrieve(webhookId: string, options?: RequestOptions): Promise<WithResponse<WebhookEndpoint>> {
-    return this.call<WebhookEndpoint>({ method: 'GET', path: `/v1/webhooks/${pathId('webhookId', webhookId)}`, keyUse: 'read', ...opts(options) });
+    return this.call<WebhookEndpoint>({ method: 'GET', path: `/v1/webhooks/${pathId('webhookId', webhookId)}`, keyUse: 'read', expect: ['webhook_endpoint'], ...opts(options) });
   }
 
   async list(params: ListParams = {}, options?: RequestOptions): Promise<WithResponse<ListPage<WebhookEndpoint>>> {
-    return this.call<ListPage<WebhookEndpoint>>({ method: 'GET', path: '/v1/webhooks', query: { ...params }, keyUse: 'read', ...opts(options) });
+    return this.call<ListPage<WebhookEndpoint>>({ method: 'GET', path: '/v1/webhooks', query: { ...params }, keyUse: 'read', expect: ['list'], ...opts(options) });
   }
 
   listAll(params: ListParams = {}, options?: RequestOptions): AsyncGenerator<WebhookEndpoint> {
@@ -43,12 +41,11 @@ export class WebhookEndpoints extends Resource {
   /** Change an endpoint. `{ active: false }` pauses its deliveries. */
   async update(webhookId: string, params: WebhookEndpointUpdateParams, options?: RequestOptions): Promise<WithResponse<WebhookEndpoint>> {
     requireParams('params', params);
-    guardText('description', params.description);
-    return this.call<WebhookEndpoint>({ method: 'PATCH', path: `/v1/webhooks/${pathId('webhookId', webhookId)}`, body: params, keyUse: 'unkeyed', ...opts(options) });
+    return this.call<WebhookEndpoint>({ method: 'PATCH', path: `/v1/webhooks/${pathId('webhookId', webhookId)}`, body: params, keyUse: 'unkeyed', expect: ['webhook_endpoint'], ...opts(options) });
   }
 
   async delete(webhookId: string, options?: RequestOptions): Promise<WithResponse<Deleted>> {
-    return this.call<Deleted>({ method: 'DELETE', path: `/v1/webhooks/${pathId('webhookId', webhookId)}`, keyUse: 'unkeyed', ...opts(options) });
+    return this.call<Deleted>({ method: 'DELETE', path: `/v1/webhooks/${pathId('webhookId', webhookId)}`, keyUse: 'unkeyed', expect: ['webhook_endpoint'], ...opts(options) });
   }
 
   /**
@@ -56,23 +53,23 @@ export class WebhookEndpoints extends Resource {
    * secrets to `constructEvent` until you have switched.
    */
   async rotateSecret(webhookId: string, options?: RequestOptions): Promise<WithResponse<WebhookEndpointWithSecret>> {
-    return this.call<WebhookEndpointWithSecret>({ method: 'POST', path: `/v1/webhooks/${pathId('webhookId', webhookId)}/rotate-secret`, keyUse: 'keyed', ...opts(options) });
+    return this.call<WebhookEndpointWithSecret>({ method: 'POST', path: `/v1/webhooks/${pathId('webhookId', webhookId)}/rotate-secret`, keyUse: 'keyed', expect: ['webhook_endpoint'], ...opts(options) });
   }
 
   /** Send one `webhook.test` event now (or, in test mode, a sample of a billing type). Not retried. */
   async test(webhookId: string, params: WebhookTestParams = {}, options?: RequestOptions): Promise<WithResponse<Delivery>> {
     requireParams('params', params);
     if (params.event_type !== undefined) this.testOnly('A sample event');
-    return this.call<Delivery>({ method: 'POST', path: `/v1/webhooks/${pathId('webhookId', webhookId)}/test`, body: params, keyUse: 'unkeyed', ...opts(options) });
+    return this.call<Delivery>({ method: 'POST', path: `/v1/webhooks/${pathId('webhookId', webhookId)}/test`, body: params, keyUse: 'unkeyed', expect: ['webhook_delivery'], ...opts(options) });
   }
 
   /** Run the four-check scorecard against your receiver. Not retried. */
   async verify(webhookId: string, options?: RequestOptions): Promise<WithResponse<WebhookScorecard>> {
-    return this.call<WebhookScorecard>({ method: 'POST', path: `/v1/webhooks/${pathId('webhookId', webhookId)}/verify`, keyUse: 'unkeyed', ...opts(options) });
+    return this.call<WebhookScorecard>({ method: 'POST', path: `/v1/webhooks/${pathId('webhookId', webhookId)}/verify`, keyUse: 'unkeyed', expect: ['webhook_scorecard'], ...opts(options) });
   }
 
   async listDeliveries(webhookId: string, params: ListParams = {}, options?: RequestOptions): Promise<WithResponse<ListPage<Delivery>>> {
-    return this.call<ListPage<Delivery>>({ method: 'GET', path: `/v1/webhooks/${pathId('webhookId', webhookId)}/deliveries`, query: { ...params }, keyUse: 'read', ...opts(options) });
+    return this.call<ListPage<Delivery>>({ method: 'GET', path: `/v1/webhooks/${pathId('webhookId', webhookId)}/deliveries`, query: { ...params }, keyUse: 'read', expect: ['list'], ...opts(options) });
   }
 
   listAllDeliveries(webhookId: string, params: ListParams = {}, options?: RequestOptions): AsyncGenerator<Delivery> {
@@ -82,23 +79,23 @@ export class WebhookEndpoints extends Resource {
 
 export class Deliveries extends Resource {
   async retrieve(deliveryId: string, options?: RequestOptions): Promise<WithResponse<Delivery>> {
-    return this.call<Delivery>({ method: 'GET', path: `/v1/deliveries/${pathId('deliveryId', deliveryId)}`, keyUse: 'read', ...opts(options) });
+    return this.call<Delivery>({ method: 'GET', path: `/v1/deliveries/${pathId('deliveryId', deliveryId)}`, keyUse: 'read', expect: ['webhook_delivery'], ...opts(options) });
   }
 
   /** Send a delivery again after fixing your receiver. Not retried. */
   async redeliver(deliveryId: string, options?: RequestOptions): Promise<WithResponse<Delivery>> {
-    return this.call<Delivery>({ method: 'POST', path: `/v1/deliveries/${pathId('deliveryId', deliveryId)}/redeliver`, keyUse: 'unkeyed', ...opts(options) });
+    return this.call<Delivery>({ method: 'POST', path: `/v1/deliveries/${pathId('deliveryId', deliveryId)}/redeliver`, keyUse: 'unkeyed', expect: ['webhook_delivery'], ...opts(options) });
   }
 }
 
 export class Events extends Resource {
   async retrieve(eventId: string, options?: RequestOptions): Promise<WithResponse<Event>> {
-    return this.call<Event>({ method: 'GET', path: `/v1/events/${pathId('eventId', eventId)}`, keyUse: 'read', ...opts(options) });
+    return this.call<Event>({ method: 'GET', path: `/v1/events/${pathId('eventId', eventId)}`, keyUse: 'read', expect: ['event'], ...opts(options) });
   }
 
   /** One page of events, newest first, in event id order. */
   async list(params: EventListParams = {}, options?: RequestOptions): Promise<WithResponse<ListPage<Event>>> {
-    return this.call<ListPage<Event>>({ method: 'GET', path: '/v1/events', query: { ...params }, keyUse: 'read', ...opts(options) });
+    return this.call<ListPage<Event>>({ method: 'GET', path: '/v1/events', query: { ...params }, keyUse: 'read', expect: ['list'], ...opts(options) });
   }
 
   /**

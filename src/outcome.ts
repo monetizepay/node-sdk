@@ -8,8 +8,13 @@
 import type { Payment } from './types.js';
 
 export type PaymentOutcome =
-  /** Paid. Mark the order paid. */
+  /** Paid, nothing refunded. Mark the order paid. */
   | 'paid'
+  /**
+   * It succeeded, but some or all of it has been refunded or voided since. Check
+   * `amount_refunded_cents` against the order before you act on it.
+   */
+  | 'paid_refunded'
   /** Decided, and nothing is left charged. Another card is a new payment (new nonce, key and reference). */
   | 'declined'
   /**
@@ -41,10 +46,21 @@ export const DECIDED_FAILURE_CODES: ReadonlySet<string> = new Set([
   'card_not_saved',
 ]);
 
-export function readPaymentOutcome(payment: Pick<Payment, 'state' | 'failure_code' | 'partial_approval'>): PaymentOutcome {
+/**
+ * Read a payment. Pass the payment as the API returned it: a succeeded payment reads `paid` only
+ * when `amount_refunded_cents` is 0. A replayed answer (`lastResponse.idempotentReplayed`) is
+ * historical: re-read the payment for its current state.
+ */
+export function readPaymentOutcome(
+  payment: Pick<Payment, 'state' | 'failure_code' | 'partial_approval' | 'amount_refunded_cents'>,
+): PaymentOutcome {
   switch (payment.state) {
-    case 'succeeded':
-      return 'paid';
+    case 'succeeded': {
+      const refunded = payment.amount_refunded_cents;
+      if (refunded === 0) return 'paid';
+      // Refunded, or a balance this library cannot read: never plainly paid.
+      return typeof refunded === 'number' && refunded > 0 ? 'paid_refunded' : 'unknown';
+    }
     case 'pending':
     case 'processing':
       return 'pending';

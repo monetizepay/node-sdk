@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { InvalidRequestError, looksLikeCardNumber } from '../dist/esm/index.js';
-import { KEYED, client } from './helpers.mjs';
+import { KEYED, PAYMENT, client } from './helpers.mjs';
 
 const CARDS = [
   '4242424242424242',
@@ -52,7 +52,7 @@ test('a card number in a payment field is refused before anything is sent, and n
 });
 
 test('a genuine nonce is never refused', async () => {
-  const { mp, fetch } = client([{ status: 201, body: { object: 'payment', id: 'pay_1' } }, { status: 201, body: { object: 'payment', id: 'pay_2' } }]);
+  const { mp, fetch } = client([{ status: 201, body: PAYMENT }, { status: 201, body: { ...PAYMENT, platform_reference: 'ord_a2' } }]);
   await mp.payments.create({ ...KEYED, nonce: '4242a424-2424-2424-2424-242424242424' });
   // A UUID made only of decimal digits has 32 digits: never refused.
   await mp.payments.create({ ...KEYED, platform_reference: 'ord_a2', nonce: '42424242-4242-4242-4242-424242424241' });

@@ -1,19 +1,17 @@
 /**
- * Default Idempotency-Keys for money writes, derived from what the write is about, the way the
- * service's own MCP tools derive theirs. A process that crashes and sends the same order again
- * gets the first answer replayed (or resumes the same pending payment) instead of a second
- * charge, with nothing to store.
+ * Default Idempotency-Keys for the money writes that can happen only once, derived from the
+ * payment, so the same request sent again (even from a restarted process) is the same request:
  *
- * - A payment: its merchant and `platform_reference`. A new card for the same order is a new
- *   payment and needs a new `platform_reference` (the keyed guide's retry table), which gives it
- *   a new key by itself.
- * - A refund: the payment and the amount (or "remaining"). A second, equal partial refund of the
- *   same payment needs an explicit `idempotencyKey`.
+ * - A full refund (no amount): the payment. Its balance can be refunded in full only once.
  * - A void or a cancel: the payment.
  * - A saved card: a SHA-256 of the merchant, customer and nonce. The nonce is never in the key.
  *
- * The service keeps an answer for 24 hours. Expiry is not permission to repeat an uncertain
- * money action: read the payment or refund first.
+ * Everything else gets a random key per call (reused for that call's retries), and a partial
+ * refund needs the caller's own key: the SDK cannot tell a retry from a second, equal refund.
+ * A payment is kept from being charged twice by its `platform_reference`, not by its key.
+ *
+ * The service keeps an answer, refusals included, under its key for 24 hours. Expiry is not
+ * permission to repeat an uncertain money action: read the payment or refund first.
  */
 import { createHash } from 'node:crypto';
 
@@ -29,12 +27,8 @@ function readable(kind: string, parts: string[]): string {
   return KEY_PATTERN.test(key) ? key : `sdk:${kind}:h:${sha256(parts)}`;
 }
 
-export function paymentKey(merchant: string | null | undefined, platformReference: string): string {
-  return readable('payment', [merchant || '_', platformReference]);
-}
-
-export function refundKey(paymentId: string, amountCents: number | undefined): string {
-  return readable('refund', [paymentId, amountCents === undefined ? 'remaining' : String(amountCents)]);
+export function fullRefundKey(paymentId: string): string {
+  return readable('refund', [paymentId, 'remaining']);
 }
 
 export function voidKey(paymentId: string): string {

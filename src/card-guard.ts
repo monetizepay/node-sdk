@@ -108,22 +108,59 @@ function refuse(param: string): never {
   });
 }
 
-/** @internal Refuse a free-text field that looks like a card number. */
-export function guardText(param: string, value: unknown): void {
-  if (typeof value === 'string' && looksLikeCardNumber(value)) refuse(param);
-}
+/**
+ * Field names that only card data has. Refused anywhere in a body or query, outside metadata,
+ * whatever the value: the API never takes them (keyed entry is the hosted form's nonce).
+ */
+const CARD_FIELD = /^(card_?number|number|pan|primary_account_number|cvv2?|cvc2?|csc|cid|security_?code|card_?code|exp|expiry|expiration|exp_?(month|year|date)|expiry_?(month|year|date)|expiration_?(month|year|date)|track_?[12]?|track_?data|magstripe)$/i;
+const MAX_DEPTH = 16;
+const MAX_NODES = 20_000;
 
-/** @internal Refuse metadata whose keys or values look like card numbers. */
-export function guardMetadata(param: string, value: unknown): void {
-  if (value === null || typeof value !== 'object') return;
-  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-    // The key itself is never echoed: it may be the card number.
-    if (looksLikeCardNumber(k)) refuse(param);
-    if (typeof v === 'string' && looksLikeCardNumber(v)) refuse(param);
-  }
-}
-
-/** @internal Refuse a nonce that is a card number. */
-export function guardNonce(param: string, value: unknown): void {
-  if (typeof value === 'string' && nonceLooksLikeCardNumber(value)) refuse(param);
+/**
+ * @internal Walk a whole request body or query before it is sent. Refuses, without echoing the
+ * value: a card-shaped string or integer anywhere (a `nonce` by the nonce rule), a card-shaped
+ * key, and a field named like card data outside `metadata`.
+ */
+export function guardPayload(payload: unknown): void {
+  let nodes = 0;
+  const walk = (value: unknown, param: string, inMetadata: boolean, depth: number, key: string | null): void => {
+    if (++nodes > MAX_NODES || depth > MAX_DEPTH) {
+      throw new InvalidRequestError({
+        message: 'The request is too large or too deeply nested.',
+        type: 'invalid_request',
+        code: 'parameter_invalid',
+        param: null,
+      });
+    }
+    if (typeof value === 'string') {
+      if (key === 'nonce' && !inMetadata ? nonceLooksLikeCardNumber(value) : looksLikeCardNumber(value)) refuse(param);
+      return;
+    }
+    if (typeof value === 'number' || typeof value === 'bigint') {
+      const text = String(value);
+      if (/^[0-9]{13,19}$/.test(text) && looksLikeCardNumber(text)) refuse(param);
+      return;
+    }
+    if (value === null || typeof value !== 'object') return;
+    if (Array.isArray(value)) {
+      value.forEach((item, i) => walk(item, param, inMetadata, depth + 1, null));
+      return;
+    }
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      // A card-shaped key is never echoed: the error names the field above it.
+      if (looksLikeCardNumber(k)) refuse(param || 'body');
+      if (!inMetadata && CARD_FIELD.test(k)) {
+        throw new InvalidRequestError({
+          message: `${k} is card data, which must never be sent to this API. Take card entry ` +
+            'through the hosted card form (send its nonce) or a terminal.',
+          type: 'invalid_request',
+          code: 'parameter_invalid',
+          param: k,
+        });
+      }
+      const child = param ? `${param}[${k}]` : k;
+      walk(v, inMetadata ? param : child, inMetadata || k === 'metadata', depth + 1, k);
+    }
+  };
+  walk(payload, '', false, 0, null);
 }

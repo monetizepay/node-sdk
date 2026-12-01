@@ -1,4 +1,3 @@
-import { guardMetadata, guardNonce, guardText } from '../card-guard.js';
 import type { RequestOptions } from '../http.js';
 import { paymentMethodKey } from '../idempotency.js';
 import type {
@@ -28,24 +27,22 @@ import { Resource, opts, pathId, requireParams, type WithResponse } from './base
 export class Me extends Resource {
   /** The platform this key belongs to, and whether the key is live. */
   async retrieve(options?: RequestOptions): Promise<WithResponse<Platform>> {
-    return this.call<Platform>({ method: 'GET', path: '/v1/me', keyUse: 'read', ...opts(options) });
+    return this.call<Platform>({ method: 'GET', path: '/v1/me', keyUse: 'read', expect: ['platform'], ...opts(options) });
   }
 }
 
 export class Merchants extends Resource {
   async create(params: MerchantCreateParams, options?: RequestOptions): Promise<WithResponse<Merchant>> {
     requireParams('params', params);
-    guardText('display_name', params.display_name);
-    guardMetadata('metadata', params.metadata);
-    return this.call<Merchant>({ method: 'POST', path: '/v1/merchants', body: params, keyUse: 'keyed', ...opts(options) });
+    return this.call<Merchant>({ method: 'POST', path: '/v1/merchants', body: params, keyUse: 'keyed', expect: ['merchant'], ...opts(options) });
   }
 
   async retrieve(merchantId: string, options?: RequestOptions): Promise<WithResponse<Merchant>> {
-    return this.call<Merchant>({ method: 'GET', path: `/v1/merchants/${pathId('merchantId', merchantId)}`, keyUse: 'read', ...opts(options) });
+    return this.call<Merchant>({ method: 'GET', path: `/v1/merchants/${pathId('merchantId', merchantId)}`, keyUse: 'read', expect: ['merchant'], ...opts(options) });
   }
 
   async list(params: ListParams = {}, options?: RequestOptions): Promise<WithResponse<ListPage<Merchant>>> {
-    return this.call<ListPage<Merchant>>({ method: 'GET', path: '/v1/merchants', query: { ...params }, keyUse: 'read', ...opts(options) });
+    return this.call<ListPage<Merchant>>({ method: 'GET', path: '/v1/merchants', query: { ...params }, keyUse: 'read', expect: ['list'], ...opts(options) });
   }
 
   listAll(params: ListParams = {}, options?: RequestOptions): AsyncGenerator<Merchant> {
@@ -58,12 +55,12 @@ export class Merchants extends Resource {
    */
   async connect(merchantId: string, params: MerchantConnectParams = {}, options?: RequestOptions): Promise<WithResponse<ProcessorConnection>> {
     requireParams('params', params);
-    return this.call<ProcessorConnection>({ method: 'POST', path: `/v1/merchants/${pathId('merchantId', merchantId)}/connect`, body: params, keyUse: 'unkeyed', ...opts(options) });
+    return this.call<ProcessorConnection>({ method: 'POST', path: `/v1/merchants/${pathId('merchantId', merchantId)}/connect`, body: params, keyUse: 'unkeyed', expect: ['processor_connection'], ...opts(options) });
   }
 
   /** Where to embed the hosted card form for this merchant. */
   async collectConfig(merchantId: string, options?: RequestOptions): Promise<WithResponse<CollectConfig>> {
-    return this.call<CollectConfig>({ method: 'GET', path: `/v1/merchants/${pathId('merchantId', merchantId)}/collect-config`, keyUse: 'read', ...opts(options) });
+    return this.call<CollectConfig>({ method: 'GET', path: `/v1/merchants/${pathId('merchantId', merchantId)}/collect-config`, keyUse: 'read', expect: ['collect_config'], ...opts(options) });
   }
 }
 
@@ -71,12 +68,11 @@ export class Terminals extends Resource {
   /** Register a terminal: a simulated one (test mode) or a discovered physical device. */
   async create(merchantId: string, params: TerminalCreateParams, options?: RequestOptions): Promise<WithResponse<Terminal>> {
     requireParams('params', params);
-    guardText('label', params.label);
-    return this.call<Terminal>({ method: 'POST', path: `/v1/merchants/${pathId('merchantId', merchantId)}/terminals`, body: params, keyUse: 'keyed', ...opts(options) });
+    return this.call<Terminal>({ method: 'POST', path: `/v1/merchants/${pathId('merchantId', merchantId)}/terminals`, body: params, keyUse: 'keyed', expect: ['terminal'], ...opts(options) });
   }
 
   async list(merchantId: string, params: ListParams = {}, options?: RequestOptions): Promise<WithResponse<ListPage<Terminal>>> {
-    return this.call<ListPage<Terminal>>({ method: 'GET', path: `/v1/merchants/${pathId('merchantId', merchantId)}/terminals`, query: { ...params }, keyUse: 'read', ...opts(options) });
+    return this.call<ListPage<Terminal>>({ method: 'GET', path: `/v1/merchants/${pathId('merchantId', merchantId)}/terminals`, query: { ...params }, keyUse: 'read', expect: ['list'], ...opts(options) });
   }
 
   listAll(merchantId: string, params: ListParams = {}, options?: RequestOptions): AsyncGenerator<Terminal> {
@@ -84,51 +80,46 @@ export class Terminals extends Resource {
   }
 
   async retrieve(terminalId: string, options?: RequestOptions): Promise<WithResponse<Terminal>> {
-    return this.call<Terminal>({ method: 'GET', path: `/v1/terminals/${pathId('terminalId', terminalId)}`, keyUse: 'read', ...opts(options) });
+    return this.call<Terminal>({ method: 'GET', path: `/v1/terminals/${pathId('terminalId', terminalId)}`, keyUse: 'read', expect: ['terminal'], ...opts(options) });
   }
 
   async update(terminalId: string, params: TerminalUpdateParams, options?: RequestOptions): Promise<WithResponse<Terminal>> {
     requireParams('params', params);
-    guardText('label', params.label);
-    return this.call<Terminal>({ method: 'PATCH', path: `/v1/terminals/${pathId('terminalId', terminalId)}`, body: params, keyUse: 'unkeyed', ...opts(options) });
+    return this.call<Terminal>({ method: 'PATCH', path: `/v1/terminals/${pathId('terminalId', terminalId)}`, body: params, keyUse: 'unkeyed', expect: ['terminal'], ...opts(options) });
   }
 
   /** List the merchant's physical devices the Processor knows. Live mode. */
   async discover(merchantId: string, options?: RequestOptions): Promise<WithResponse<ListPage<DiscoveredDevice>>> {
-    return this.call<ListPage<DiscoveredDevice>>({ method: 'POST', path: `/v1/merchants/${pathId('merchantId', merchantId)}/terminals/discover`, keyUse: 'unkeyed', ...opts(options) });
+    return this.call<ListPage<DiscoveredDevice>>({ method: 'POST', path: `/v1/merchants/${pathId('merchantId', merchantId)}/terminals/discover`, keyUse: 'unkeyed', expect: ['list'], ...opts(options) });
   }
 
   async ping(terminalId: string, options?: RequestOptions): Promise<WithResponse<Terminal>> {
-    return this.call<Terminal>({ method: 'POST', path: `/v1/terminals/${pathId('terminalId', terminalId)}/ping`, keyUse: 'unkeyed', ...opts(options) });
+    return this.call<Terminal>({ method: 'POST', path: `/v1/terminals/${pathId('terminalId', terminalId)}/ping`, keyUse: 'unkeyed', expect: ['terminal'], ...opts(options) });
   }
 }
 
 export class Customers extends Resource {
   async create(params: CustomerCreateParams = {}, options?: RequestOptions): Promise<WithResponse<Customer>> {
     requireParams('params', params);
-    guardText('description', params.description);
-    guardMetadata('metadata', params.metadata);
-    return this.call<Customer>({ method: 'POST', path: '/v1/customers', body: params, keyUse: 'keyed', ...opts(options) });
+    return this.call<Customer>({ method: 'POST', path: '/v1/customers', body: params, keyUse: 'keyed', expect: ['customer'], ...opts(options) });
   }
 
   /** A deleted customer answers `{ object: 'customer', id, deleted: true }`. */
   async retrieve(customerId: string, options?: RequestOptions): Promise<WithResponse<Customer | Deleted>> {
-    return this.call<Customer | Deleted>({ method: 'GET', path: `/v1/customers/${pathId('customerId', customerId)}`, keyUse: 'read', ...opts(options) });
+    return this.call<Customer | Deleted>({ method: 'GET', path: `/v1/customers/${pathId('customerId', customerId)}`, keyUse: 'read', expect: ['customer'], ...opts(options) });
   }
 
   async update(customerId: string, params: CustomerUpdateParams, options?: RequestOptions): Promise<WithResponse<Customer>> {
     requireParams('params', params);
-    guardText('description', params.description);
-    guardMetadata('metadata', params.metadata);
-    return this.call<Customer>({ method: 'PATCH', path: `/v1/customers/${pathId('customerId', customerId)}`, body: params, keyUse: 'unkeyed', ...opts(options) });
+    return this.call<Customer>({ method: 'PATCH', path: `/v1/customers/${pathId('customerId', customerId)}`, body: params, keyUse: 'unkeyed', expect: ['customer'], ...opts(options) });
   }
 
   async delete(customerId: string, options?: RequestOptions): Promise<WithResponse<Deleted>> {
-    return this.call<Deleted>({ method: 'DELETE', path: `/v1/customers/${pathId('customerId', customerId)}`, keyUse: 'unkeyed', ...opts(options) });
+    return this.call<Deleted>({ method: 'DELETE', path: `/v1/customers/${pathId('customerId', customerId)}`, keyUse: 'unkeyed', expect: ['customer'], ...opts(options) });
   }
 
   async list(params: CustomerListParams = {}, options?: RequestOptions): Promise<WithResponse<ListPage<Customer | Deleted>>> {
-    return this.call<ListPage<Customer | Deleted>>({ method: 'GET', path: '/v1/customers', query: { ...params }, keyUse: 'read', ...opts(options) });
+    return this.call<ListPage<Customer | Deleted>>({ method: 'GET', path: '/v1/customers', query: { ...params }, keyUse: 'read', expect: ['list'], ...opts(options) });
   }
 
   listAll(params: CustomerListParams = {}, options?: RequestOptions): AsyncGenerator<Customer | Deleted> {
@@ -137,7 +128,7 @@ export class Customers extends Resource {
 
   /** One page of the customer's saved cards. */
   async listPaymentMethods(customerId: string, params: ListParams & { include_deleted?: boolean } = {}, options?: RequestOptions): Promise<WithResponse<ListPage<PaymentMethod>>> {
-    return this.call<ListPage<PaymentMethod>>({ method: 'GET', path: `/v1/customers/${pathId('customerId', customerId)}/payment_methods`, query: { ...params }, keyUse: 'read', ...opts(options) });
+    return this.call<ListPage<PaymentMethod>>({ method: 'GET', path: `/v1/customers/${pathId('customerId', customerId)}/payment_methods`, query: { ...params }, keyUse: 'read', expect: ['list'], ...opts(options) });
   }
 }
 
@@ -148,14 +139,13 @@ export class PaymentMethods extends Resource {
    */
   async create(params: PaymentMethodCreateParams, options?: RequestOptions): Promise<WithResponse<PaymentMethod>> {
     requireParams('params', params);
-    guardNonce('nonce', params.nonce);
-    guardMetadata('metadata', params.metadata);
     const merchant = params.merchant_id ?? options?.account ?? null;
     return this.call<PaymentMethod>({
       method: 'POST',
       path: '/v1/payment_methods',
       body: params,
       keyUse: 'keyed',
+      expect: ['payment_method'],
       defaultKey: typeof params.nonce === 'string' && typeof params.customer === 'string'
         ? paymentMethodKey(merchant, params.customer, params.nonce) : undefined,
       ...opts(options),
@@ -163,11 +153,11 @@ export class PaymentMethods extends Resource {
   }
 
   async retrieve(paymentMethodId: string, options?: RequestOptions): Promise<WithResponse<PaymentMethod>> {
-    return this.call<PaymentMethod>({ method: 'GET', path: `/v1/payment_methods/${pathId('paymentMethodId', paymentMethodId)}`, keyUse: 'read', ...opts(options) });
+    return this.call<PaymentMethod>({ method: 'GET', path: `/v1/payment_methods/${pathId('paymentMethodId', paymentMethodId)}`, keyUse: 'read', expect: ['payment_method'], ...opts(options) });
   }
 
   async list(params: PaymentMethodListParams = {}, options?: RequestOptions): Promise<WithResponse<ListPage<PaymentMethod>>> {
-    return this.call<ListPage<PaymentMethod>>({ method: 'GET', path: '/v1/payment_methods', query: { ...params }, keyUse: 'read', ...opts(options) });
+    return this.call<ListPage<PaymentMethod>>({ method: 'GET', path: '/v1/payment_methods', query: { ...params }, keyUse: 'read', expect: ['list'], ...opts(options) });
   }
 
   listAll(params: PaymentMethodListParams = {}, options?: RequestOptions): AsyncGenerator<PaymentMethod> {
@@ -179,6 +169,6 @@ export class PaymentMethods extends Resource {
    * is still pending: wait and delete again.
    */
   async delete(paymentMethodId: string, options?: RequestOptions): Promise<WithResponse<PaymentMethod>> {
-    return this.call<PaymentMethod>({ method: 'DELETE', path: `/v1/payment_methods/${pathId('paymentMethodId', paymentMethodId)}`, keyUse: 'unkeyed', ...opts(options) });
+    return this.call<PaymentMethod>({ method: 'DELETE', path: `/v1/payment_methods/${pathId('paymentMethodId', paymentMethodId)}`, keyUse: 'unkeyed', expect: ['payment_method'], ...opts(options) });
   }
 }

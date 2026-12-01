@@ -17,7 +17,7 @@ npm install @monetizepay/node
 ## Quick start
 
 ```js
-import { MonetizePay, readPaymentOutcome, OutcomeUnknownError } from '@monetizepay/node';
+import { MonetizePay, readPaymentOutcome } from '@monetizepay/node';
 
 const mp = new MonetizePay(process.env.MONETIZEPAY_API_KEY);
 
@@ -34,15 +34,16 @@ try {
 
   switch (readPaymentOutcome(payment)) {
     case 'paid': /* mark the order paid */ break;
+    case 'paid_refunded': /* it succeeded but has been refunded since: check the balance */ break;
     case 'declined': /* ask for another card: a new payment with a new platform_reference */ break;
     case 'declined_hold_standing': /* a decline, but do not charge this card again for the order yet */ break;
     case 'duplicate': /* not a card decline: check the earlier charge */ break;
     default: /* pending or unknown: take no other payment for this order */ break;
   }
 } catch (error) {
-  if (error instanceof OutcomeUnknownError) {
-    // Not a decline. The card may have been charged. Send the same request again later
-    // (same params; the key is derived from them), or look it up:
+  if (error.paymentMayExist) {
+    // Not a decline. The card may have been charged. Take no other payment for this order:
+    // read it first (or resend the same params with error.idempotencyKey).
     // await mp.payments.findByReference({ merchant_id, platform_reference: 'ord_8841' });
   }
   throw error;
@@ -59,11 +60,22 @@ the three apart:
 - A `201` or `202` answer is a payment, whatever its state. A `failed` payment is an answer, not
   an error. `readPaymentOutcome(payment)` reads it: `paid`, `declined`, `declined_hold_standing`,
   `duplicate`, `pending`, `canceled`, `expired` or `unknown`. A failure code it does not know is
-  `unknown`, never `declined`.
+  `unknown`, never `declined`. A succeeded payment reads `paid` only when nothing has been
+  refunded; otherwise `paid_refunded`.
 - `OutcomeUnknownError` is thrown when an answer does not decide a write: a timeout, a lost
   connection, an answer that cannot be read, `502 processor_unavailable`, another 5xx, or a charge
   still in flight after the retries. It is never a `PaymentError`. It carries `idempotencyKey`
   and `platformReference`, and never the request body, so a nonce is never kept or logged.
+- Any error with `paymentMayExist: true` means a payment may already exist for the order:
+  every `OutcomeUnknownError`, and on `payments.create` also `platform_reference_in_use`,
+  `payment_resume_mismatch`, `idempotency_key_reused`, 408 and a 409 with `Retry-After`. Read
+  the payment by its reference before anything else. Branch on `error.outcomeUnknown` and
+  `error.paymentMayExist` rather than `instanceof`: they work even when an app loads both the
+  ESM and the CommonJS build.
+- A 402 from `payments.create` is never a decline (`error.declined` is false): a decline there
+  is a `201` payment with `state: failed`.
+- A replayed answer (`lastResponse.idempotentReplayed`) is the stored answer of an earlier
+  request: historical. Re-read the payment for its current state.
 - A partial approval is never accepted: the payment is `failed` with `partial_approval`, and the
   partial sale is voided. Until `payment.partial_approval.reversed` is true (or a
   `payment.reversed_late` event arrives), the hold may still stand on the card: do not charge that
@@ -76,19 +88,26 @@ body. Pass your own with `{ idempotencyKey }`, or let the library choose:
 
 | Call | Default key |
 |---|---|
-| `payments.create` | `sdk:payment:{merchant}:{platform_reference}` |
-| `payments.refund` | `sdk:refund:{payment_id}:{amount_cents or "remaining"}` |
+| `payments.create` | a random key per call, reused for that call's retries |
+| `payments.refund` with no amount (full) | `sdk:refund:{payment_id}:remaining` |
+| `payments.refund` with `amount_cents` | none: pass your own, or the call is refused before sending |
 | `payments.void` | `sdk:void:{payment_id}` |
 | `payments.cancel` | `sdk:cancel:{payment_id}` |
 | `paymentMethods.create` | a SHA-256 of the merchant, customer and nonce |
 | other creates | a random key, reused for that call's retries |
 
-So the same order sent twice, even from a restarted process, is the same payment. A new card for
-the same order is a new payment: give it a new `platform_reference`. A second refund of the same
-amount on the same payment needs its own `idempotencyKey`.
+The key used is on `lastResponse.idempotencyKey` and on every error as `error.idempotencyKey`.
 
-The service keeps each answer for 24 hours. That expiry is not permission to repeat an uncertain
-money action: read the payment or refund first.
+- A payment is kept from being charged twice by its `platform_reference`: the service never
+  makes a second payment under one. Store the reference with the order before the first send.
+  A new card for the same order is a new payment with a new `platform_reference`.
+- A partial refund needs your own key, one per logical refund, stored with the return it pays:
+  the library cannot tell a retry from a second refund of the same amount.
+- The service keeps every answer, refusals included, under its key for 24 hours. After fixing
+  the cause of a refusal (`error.idempotentReplayed` is true on a stored one), send again with a
+  new key: for a payment, keep the same `platform_reference`; for a full refund after
+  `409 not_settled_use_void` and a settle, pass a new `idempotencyKey`.
+- Expiry is not permission to repeat an uncertain money action: read the payment or refund first.
 
 ## Retries
 
@@ -96,7 +115,8 @@ Inside one call, with the same key and body, `maxRetries` times (default 2, at m
 
 | Answer | Retried |
 |---|---|
-| No answer, `502 processor_unavailable`, `500 internal_error`, `503 temporarily_unavailable` | Yes, after 1 s, then 4 s, or `Retry-After` if longer |
+| No answer, `502 processor_unavailable`, `503 temporarily_unavailable` | Yes, after 1 s, then 4 s, or `Retry-After` if longer |
+| `500 internal_error` | Once |
 | `409 idempotency_in_progress`, `409 payment_in_progress`, `429` | Yes, after `Retry-After` |
 | A `Retry-After` longer than `maxRetryWaitMs` (default 10 s) | No: thrown at once with `error.retryAfter` |
 | Every other answer | No |
@@ -112,9 +132,11 @@ await mp.payments.retrieve('pay_...', { maxRetries: 0 }); // per call
 ## Card data
 
 Card entry happens in the hosted card form or on a terminal; the API takes a one-time `nonce`.
-The library has no field for a card number, security code or expiry, and it refuses a value that
-looks like a card number in `platform_reference`, `description`, `metadata`, a label or a name,
-and a `nonce` that is a card number, before anything is sent. The refusal never repeats the value.
+The library has no field for a card number, security code or expiry. Before anything is sent, it
+checks every value of every request body and query: a value that looks like a card number
+anywhere, a `nonce` that is a card number, and a field named like card data (`card_number`,
+`cvv`, `exp_month` and the like) outside `metadata` are refused. The refusal never repeats the
+value.
 
 ## Webhooks
 
