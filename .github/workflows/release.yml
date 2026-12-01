@@ -1,0 +1,48 @@
+# Publishes to npm from a version tag (v0.1.0), with npm provenance, through npm trusted
+# publishing (OIDC): no npm token is stored in GitHub.
+#
+# One-time setup, by the npm owner (monetizepay-admin), on npmjs.com:
+#   @monetizepay/node > Settings > Trusted publishing > GitHub Actions:
+#   organization monetizepay, repository node-sdk, workflow release.yml, environment npm-publish.
+# And in GitHub: Settings > Environments > npm-publish, with required reviewers (the owner),
+# and a tag protection rule for v*.
+#
+# Nothing publishes until the owner approves the npm-publish environment for the run.
+name: release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Tag matches package.json
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match package.json ${version}" >&2
+            exit 1
+          fi
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm run check:openapi
+      - run: npm run check:types
+      # Trusted publishing needs npm 11.5.1 or later.
+      - run: npm install -g npm@11
+      - run: npm publish --provenance --access public

@@ -1,0 +1,63 @@
+{
+  "name": "@monetizepay/node",
+  "version": "0.1.0",
+  "description": "Node.js library for the Monetize.Pay API, by ZeroPoint.",
+  "license": "MIT",
+  "author": "ZeroPoint LLC",
+  "homepage": "https://docs.monetize.pay",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/monetizepay/node-sdk.git"
+  },
+  "bugs": {
+    "url": "https://github.com/monetizepay/node-sdk/issues"
+  },
+  "keywords": [
+    "monetize.pay",
+    "monetizepay",
+    "payments",
+    "api"
+  ],
+  "type": "module",
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/esm/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && node scripts/build.mjs && tsc -p test/types/tsconfig.json",
+    "test": "node scripts/build.mjs && node --test --test-reporter=tap test/*.test.mjs test/*.test.cjs",
+    "test:only": "node --test --test-reporter=tap test/*.test.mjs test/*.test.cjs",
+    "check:openapi": "node scripts/check-openapi.mjs",
+    "check:types": "attw --pack .",
+    "prepublishOnly": "node scripts/build.mjs && node --test --test-reporter=tap test/*.test.mjs test/*.test.cjs && node scripts/check-openapi.mjs"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.5",
+    "@types/node": "^18.19.0",
+    "esbuild": "^0.28.2",
+    "typescript": "~6.0.3"
+  }
+}
