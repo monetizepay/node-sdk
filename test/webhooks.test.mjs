@@ -105,3 +105,20 @@ test('isSampleEvent', () => {
   assert.equal(isSampleEvent({ data: { object: {} } }), false);
   assert.equal(isSampleEvent(null), false);
 });
+
+test('a missing signature header error names MonetizePay-Signature', () => {
+  assert.throws(() => constructEvent(BODY, undefined, SECRET, { now }),
+    (e) => e instanceof SignatureVerificationError && e.code === 'header_invalid' && e.message.includes('MonetizePay-Signature'));
+});
+
+test('the README reads MonetizePay-Signature and falls back to ZeroPoint-Signature', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
+  assert.ok(readme.includes("req.get('MonetizePay-Signature') ?? req.get('ZeroPoint-Signature')"));
+  // The fallback picks whichever header a delivery carries; both carry the same value.
+  const h = header(BODY);
+  const pick = (headers) => headers['monetizepay-signature'] ?? headers['zeropoint-signature'];
+  for (const headers of [{ 'monetizepay-signature': h, 'zeropoint-signature': h }, { 'zeropoint-signature': h }, { 'monetizepay-signature': h }]) {
+    assert.deepEqual(constructEvent(BODY, pick(headers), SECRET, { now }), event);
+  }
+});

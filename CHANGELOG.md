@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 (12/01/2026)
+
+The API's headers are now named `MonetizePay-*`; the `ZeroPoint-*` names keep working. A call
+with `account` sends the merchant as `MonetizePay-Account` and also as `ZeroPoint-Account` (same
+value), so it works against a server that predates the new name; the old header will be dropped
+in a later release. Webhook docs and the `SignatureVerificationError` message now name
+`MonetizePay-Signature`; deliveries carry it and `ZeroPoint-Signature` with the same value, and
+`constructEvent` still takes the header value. The README example reads
+`req.get('MonetizePay-Signature') ?? req.get('ZeroPoint-Signature')`.
+
 ## 0.2.1 (12/01/2026)
 
 An aborted wait no longer keeps the Node.js process alive. Cancelling `advanceAndWait` between
