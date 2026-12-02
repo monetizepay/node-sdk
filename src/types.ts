@@ -73,6 +73,28 @@ export interface MerchantConnectParams {
   return_url?: string | null;
 }
 
+export interface MerchantDisconnectParams {
+  /** Why, in your own words (optional, up to 500 characters). Kept on Monetize.Pay's record; never sent to the merchant or in an event. */
+  reason?: string | null;
+}
+
+export type MerchantDisconnectReason = 'requested' | 'processor_refused' | 'transferred';
+export type MerchantDisconnectedVia = 'api' | 'mcp' | 'console' | 'operator' | 'processor';
+
+/** `event.data` shape for `merchant.state_changed` events. */
+export interface MerchantStateChangedData {
+  object: Merchant;
+  previous_state: MerchantState;
+  processor_connected?: boolean;
+  processor_disconnected?: boolean;
+  disconnect_reason?: MerchantDisconnectReason;
+  disconnected_via?: MerchantDisconnectedVia;
+  reason?: string;
+  sample?: boolean;
+  object_version?: number;
+  [key: string]: unknown;
+}
+
 export interface ProcessorConnection {
   object: string;
   merchant_id: string;

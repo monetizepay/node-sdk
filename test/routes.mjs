@@ -7,6 +7,7 @@ export const routes = [
   ['merchants.retrieve', (mp) => mp.merchants.retrieve('mch_1'), 'GET', '/v1/merchants/mch_1', false, 'merchant'],
   ['merchants.list', (mp) => mp.merchants.list({ limit: 5 }), 'GET', '/v1/merchants?limit=5', false, 'list'],
   ['merchants.connect', (mp) => mp.merchants.connect('mch_1', { return_url: 'https://a.example.com/r' }), 'POST', '/v1/merchants/mch_1/connect', false, 'processor_connection'],
+  ['merchants.disconnect', (mp) => mp.merchants.disconnect('mch_1', { reason: 'Left platform' }), 'POST', '/v1/merchants/mch_1/disconnect', false, 'merchant'],
   ['merchants.collectConfig', (mp) => mp.merchants.collectConfig('mch_1'), 'GET', '/v1/merchants/mch_1/collect-config', false, 'collect_config'],
   ['terminals.create', (mp) => mp.terminals.create('mch_1', { kind: 'simulated', label: 'Front' }), 'POST', '/v1/merchants/mch_1/terminals', true, 'terminal'],
   ['terminals.list', (mp) => mp.terminals.list('mch_1'), 'GET', '/v1/merchants/mch_1/terminals', false, 'list'],
