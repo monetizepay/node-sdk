@@ -314,6 +314,13 @@ export interface CheckoutSessionListParams extends ListParams {
   payment_intent?: string;
   customer?: string;
   subscription?: string;
+  /** Sent as `expand[]`. */
+  expand?: string[];
+}
+
+export interface CheckoutLineItemListParams extends ListParams {
+  /** Sent as `expand[]`. */
+  expand?: string[];
 }
 
 export interface CheckoutLineItem {
