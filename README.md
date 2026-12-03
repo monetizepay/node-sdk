@@ -1,6 +1,6 @@
 # @monetizepay/node
 
-The Node.js library for the Monetize.Pay API. Monetize.Pay, by ZeroPoint.
+The Node.js library for the Monetize.Pay API.
 
 Typed calls for merchants, terminals, payments, refunds, customers, saved cards, webhooks,
 events and billing (catalog, hosted checkout, subscriptions, invoices, the customer portal and

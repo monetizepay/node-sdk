@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0 (12/03/2026)
+
+Catches up with API 0.11.25.
+
+- Merchants: `merchants.disconnect()` (optional `reason`) and `merchants.update()` (`display_name`).
+  A disconnect refused with `409 merchant_activity_in_flight` carries `in_flight` (payments,
+  refunds, checkout sessions, voids owed) on the error body. `merchant.state_changed` events type
+  `disconnect_reason` and `disconnected_via`.
+- Refunds: `refunds.create()`, `refunds.list()` and `refunds.listAll()` (`POST`/`GET /v1/refunds`).
+  `refunds.create()` keys like `payments.refund()`: a full refund derives its key, a partial refund
+  requires your `idempotencyKey`.
+- Subscriptions: `subscriptions.update()` takes `metadata: ''` to clear all metadata.
+- Lists: `ending_before` on every list; `customers.list({ stripe_id })`;
+  `paymentMethods.list({ type: 'card' })`; `expand` on checkout session and line item lists.
+- Types: `stripe_id` on customers; failure code `payment_method_blocked`.
+- The npm description no longer names the company.
+
 ## 0.3.0 (12/01/2026)
 
 The API's headers are now named `MonetizePay-*`; the `ZeroPoint-*` names keep working. A call
