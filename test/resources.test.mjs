@@ -222,3 +222,13 @@ test('409 merchant_activity_in_flight throws ConflictError with in_flight ids an
   );
   assert.equal(fetch.calls.length, 1);
 });
+
+test('subscriptions.update sends metadata empty string to clear all keys', async () => {
+  const cleared = { object: 'subscription', id: 'sub_1', status: 'active', metadata: {} };
+  const { mp, fetch } = client([{ status: 200, body: cleared }]);
+  const out = await mp.subscriptions.update('sub_1', { metadata: '' });
+  assert.deepEqual(out.metadata, {});
+  assert.equal(fetch.calls[0].method, 'POST');
+  assert.equal(fetch.calls[0].url.pathname, '/v1/subscriptions/sub_1');
+  assert.deepEqual(JSON.parse(fetch.calls[0].body), { metadata: '' });
+});
