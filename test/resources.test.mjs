@@ -235,7 +235,7 @@ test('subscriptions.update sends metadata empty string to clear all keys', async
 
 test('refunds.create full refund derives deterministic idempotency key', async () => {
   const rfd = { object: 'refund', id: 'rfd_1', payment_id: 'pay_1', amount_cents: 500, state: 'succeeded' };
-  const { mp, fetch } = client([{ status: 201, body: rfd }, { status: 201, body: rfd }]);
+  const { mp, fetch } = client([{ status: 200, body: rfd }, { status: 200, body: rfd }]);
   await mp.refunds.create({ payment_intent: 'pay_1' });
   await mp.refunds.create({ payment: 'pay_1' });
   assert.equal(fetch.calls[0].method, 'POST');
@@ -245,7 +245,7 @@ test('refunds.create full refund derives deterministic idempotency key', async (
 });
 
 test('refunds.create partial refund requires caller idempotencyKey and validates inputs', async () => {
-  const { mp, fetch } = client([{ status: 201, body: { object: 'refund', id: 'rfd_2' } }]);
+  const { mp, fetch } = client([{ status: 200, body: { object: 'refund', id: 'rfd_2' } }]);
   await assert.rejects(
     () => mp.refunds.create({ payment_intent: 'pay_1', amount: 200 }),
     (e) => e instanceof InvalidRequestError && e.code === 'idempotency_key_required',
@@ -262,6 +262,24 @@ test('refunds.create partial refund requires caller idempotencyKey and validates
   const out = await mp.refunds.create({ payment_intent: 'pay_1', amount: 200, reason: 'requested_by_customer' }, { idempotencyKey: 'rfd-part-1' });
   assert.equal(out.id, 'rfd_2');
   assert.equal(fetch.calls[0].headers['idempotency-key'], 'rfd-part-1');
+});
+
+test('refunds.create retries 502 processor_unavailable with identical Idempotency-Key and body', async () => {
+  const rfd = { object: 'refund', id: 'rfd_3', payment_id: 'pay_1', amount_cents: 500, state: 'succeeded' };
+  const { mp, fetch } = client([
+    { status: 502, body: { error: { type: 'upstream_error', code: 'processor_unavailable', message: 'try again', param: null } } },
+    { status: 200, body: rfd },
+  ], { maxRetries: 1 });
+  const out = await mp.refunds.create({ payment_intent: 'pay_1' });
+  assert.equal(out.id, 'rfd_3');
+  assert.equal(fetch.calls.length, 2);
+  assert.equal(fetch.calls[0].method, 'POST');
+  assert.equal(fetch.calls[1].method, 'POST');
+  assert.equal(fetch.calls[0].url.pathname, '/v1/refunds');
+  assert.equal(fetch.calls[1].url.pathname, '/v1/refunds');
+  assert.ok(fetch.calls[0].headers['idempotency-key']);
+  assert.equal(fetch.calls[0].headers['idempotency-key'], fetch.calls[1].headers['idempotency-key']);
+  assert.equal(fetch.calls[0].body, fetch.calls[1].body);
 });
 
 test('refunds.list and listAll paginate GET /v1/refunds', async () => {

@@ -116,7 +116,9 @@ export class Payments extends Resource {
    * Refund a settled payment, in full (no amount) or in part.
    *
    * A full refund (no `amount_cents`) without an `idempotencyKey` uses a key derived from the
-   * payment, so it is made once however often it is sent. A partial refund needs your own
+   * payment, so it is made once however often it is sent. `payments.refund` and `refunds.create`
+   * share the full-refund key, so pick one of the two methods per payment (calling both for a
+   * full refund within 24 hours answers `idempotency_key_reused`, nothing sent). A partial refund needs your own
    * `idempotencyKey`, one per logical refund, kept with the return it pays: the SDK cannot tell
    * a retry from a second refund of the same amount, so it refuses to guess and sends nothing.
    * The service keeps a refusal under its key for 24 hours: after `409 not_settled_use_void` and a
@@ -178,7 +180,9 @@ export class Refunds extends Resource {
    *
    * Follows the same safety rules as `payments.refund`: a full refund without an `idempotencyKey`
    * derives a deterministic key from the payment id; a partial refund (`amount` set) requires
-   * your own `idempotencyKey` and refuses to guess.
+   * your own `idempotencyKey` and refuses to guess. `refunds.create` and `payments.refund` share
+   * the full-refund key, so pick one of the two methods per payment (calling both for a full
+   * refund within 24 hours answers `idempotency_key_reused`, nothing sent).
    */
   async create(params: RefundCreateParams, options?: RequestOptions): Promise<WithResponse<Refund>> {
     requireParams('params', params);
