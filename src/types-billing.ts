@@ -456,8 +456,8 @@ export interface SubscriptionUpdateParams {
   /** Unix seconds pinned from a preview, at most 1 hour old. */
   proration_date?: number | null;
   payment_behavior?: 'pending_if_incomplete' | null;
-  /** Merged per key; `''` removes a key. Never null (the API refuses it). */
-  metadata?: Record<string, string>;
+  /** Merged per key; a key sent as `''` is removed, and `''` removes every key. Never null (the API refuses it). */
+  metadata?: Record<string, string> | '';
   default_payment_method?: string;
   cancel_at_period_end?: boolean;
 }

@@ -35,6 +35,8 @@ async function main(nonce: string): Promise<void> {
   await mp.subscriptions.create({ customer: 'cus_1', items: [{ price: 'price_1' }] });
   // @ts-expect-error only always_invoice exists
   await mp.subscriptions.update(sub.id, { proration_behavior: 'none' });
+  await mp.subscriptions.update(sub.id, { metadata: '' });
+  await mp.subscriptions.update(sub.id, { metadata: { a: '' } });
   const paid: Invoice = await mp.invoices.pay('in_1', { payment_method: 'pm_2' }, { idempotencyKey: 'pay-in_1-2' });
   const clock: TestClock = await mp.testHelpers.testClocks.advanceAndWait('clock_1', 2, { timeoutMs: 60_000 });
   const type: BillingEventType = 'invoice.payment_failed';
