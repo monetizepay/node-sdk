@@ -166,3 +166,59 @@ test('409 merchant_disconnected throws ConflictError without retrying', async ()
   );
   assert.equal(fetch.calls.length, 1);
 });
+
+test('merchants.update sends PATCH display_name without Idempotency-Key and returns the merchant', async () => {
+  const renamed = {
+    object: 'merchant',
+    id: 'mch_1',
+    created: 1,
+    livemode: false,
+    display_name: 'Corner Gym East',
+    state: 'active',
+    processor_connected: true,
+    metadata: {},
+  };
+  const { mp, fetch } = client([{ status: 200, body: renamed }]);
+  const updated = await mp.merchants.update('mch_1', { display_name: 'Corner Gym East' });
+  assert.equal(updated.display_name, 'Corner Gym East');
+  assert.equal(fetch.calls[0].method, 'PATCH');
+  assert.equal(fetch.calls[0].url.pathname, '/v1/merchants/mch_1');
+  assert.deepEqual(JSON.parse(fetch.calls[0].body), { display_name: 'Corner Gym East' });
+  assert.equal(fetch.calls[0].headers['idempotency-key'], undefined);
+});
+
+test('409 merchant_activity_in_flight throws ConflictError with in_flight ids and no retry', async () => {
+  const inFlight = {
+    payments: ['pay_1'],
+    refunds: ['rfd_1'],
+    checkout_sessions: ['cs_1'],
+    voids_owed: ['pay_2'],
+  };
+  const { mp, fetch } = client([
+    {
+      status: 409,
+      body: {
+        error: {
+          type: 'conflict',
+          code: 'merchant_activity_in_flight',
+          message: 'Activity is still in flight.',
+          param: null,
+          request_id: 'req_2',
+          in_flight: inFlight,
+        },
+      },
+    },
+  ], { maxRetries: 2 });
+  await assert.rejects(
+    mp.merchants.disconnect('mch_1'),
+    (e) =>
+      e instanceof ConflictError &&
+      e.code === 'merchant_activity_in_flight' &&
+      e.statusCode === 409 &&
+      e.raw?.in_flight?.payments[0] === 'pay_1' &&
+      e.raw?.in_flight?.refunds[0] === 'rfd_1' &&
+      e.raw?.in_flight?.checkout_sessions[0] === 'cs_1' &&
+      e.raw?.in_flight?.voids_owed[0] === 'pay_2',
+  );
+  assert.equal(fetch.calls.length, 1);
+});

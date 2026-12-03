@@ -68,6 +68,11 @@ export interface MerchantCreateParams {
   metadata?: Metadata;
 }
 
+export interface MerchantUpdateParams {
+  /** Business name shown on receipts, 1 to 120 characters (surrounding spaces are trimmed). Omit to change nothing; null is refused. */
+  display_name?: string;
+}
+
 export interface MerchantConnectParams {
   /** https only (http://localhost while developing), no credentials or fragment. */
   return_url?: string | null;
@@ -76,6 +81,14 @@ export interface MerchantConnectParams {
 export interface MerchantDisconnectParams {
   /** Why, in your own words (optional, up to 500 characters). Kept on Monetize.Pay's record; never sent to the merchant or in an event. */
   reason?: string | null;
+}
+
+/** `error.raw.in_flight` on `409 merchant_activity_in_flight` from `merchants.disconnect`. */
+export interface MerchantActivityInFlight {
+  payments: string[];
+  refunds: string[];
+  checkout_sessions: string[];
+  voids_owed: string[];
 }
 
 export type MerchantDisconnectReason = 'requested' | 'processor_refused' | 'transferred';

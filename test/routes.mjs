@@ -5,6 +5,7 @@ export const routes = [
   ['me.retrieve', (mp) => mp.me.retrieve(), 'GET', '/v1/me', false, 'platform'],
   ['merchants.create', (mp) => mp.merchants.create({ display_name: 'Shop' }), 'POST', '/v1/merchants', true, 'merchant'],
   ['merchants.retrieve', (mp) => mp.merchants.retrieve('mch_1'), 'GET', '/v1/merchants/mch_1', false, 'merchant'],
+  ['merchants.update', (mp) => mp.merchants.update('mch_1', { display_name: 'Corner Gym East' }), 'PATCH', '/v1/merchants/mch_1', false, 'merchant'],
   ['merchants.list', (mp) => mp.merchants.list({ limit: 5 }), 'GET', '/v1/merchants?limit=5', false, 'list'],
   ['merchants.connect', (mp) => mp.merchants.connect('mch_1', { return_url: 'https://a.example.com/r' }), 'POST', '/v1/merchants/mch_1/connect', false, 'processor_connection'],
   ['merchants.disconnect', (mp) => mp.merchants.disconnect('mch_1', { reason: 'Left platform' }), 'POST', '/v1/merchants/mch_1/disconnect', false, 'merchant'],

@@ -2,7 +2,7 @@
 import MonetizePayDefault, {
   MonetizePay, OutcomeUnknownError, PaymentError, ConflictError, readPaymentOutcome, constructEvent,
   type Payment, type PaymentOutcome, type Event, type WithResponse, type RequestOptions,
-  type Merchant, type MerchantDisconnectParams, type MerchantStateChangedData,
+  type Merchant, type MerchantUpdateParams, type MerchantDisconnectParams, type MerchantStateChangedData, type MerchantActivityInFlight,
   type Subscription, type Invoice, type TestClock, type CheckoutSession, type BillingEventType,
 } from '@monetizepay/node';
 
@@ -38,6 +38,9 @@ async function main(nonce: string): Promise<void> {
   const paid: Invoice = await mp.invoices.pay('in_1', { payment_method: 'pm_2' }, { idempotencyKey: 'pay-in_1-2' });
   const clock: TestClock = await mp.testHelpers.testClocks.advanceAndWait('clock_1', 2, { timeoutMs: 60_000 });
   const type: BillingEventType = 'invoice.payment_failed';
+  const renamed: WithResponse<Merchant> = await mp.merchants.update('mch_1', { display_name: 'Corner Gym East' });
+  const updateParams: MerchantUpdateParams = { display_name: 'Corner Gym East' };
+  const inFlight: MerchantActivityInFlight = { payments: ['pay_1'], refunds: [], checkout_sessions: [], voids_owed: [] };
   const disconnected: WithResponse<Merchant> = await mp.merchants.disconnect('mch_1', { reason: 'Closed' });
   const disconnectNoBody: WithResponse<Merchant> = await mp.merchants.disconnect('mch_1');
   const disconnectParams: MerchantDisconnectParams = { reason: null };
@@ -50,6 +53,6 @@ async function main(nonce: string): Promise<void> {
   };
   void ConflictError;
   void outcome; void replayed; void event; void session; void paid; void clock; void type;
-  void disconnectNoBody; void disconnectParams; void stateChanged;
+  void renamed; void updateParams; void inFlight; void disconnectNoBody; void disconnectParams; void stateChanged;
 }
 void main;
