@@ -14,6 +14,7 @@ import type {
   MerchantConnectParams,
   MerchantCreateParams,
   MerchantDisconnectParams,
+  MerchantUpdateParams,
   PaymentMethod,
   PaymentMethodCreateParams,
   PaymentMethodListParams,
@@ -40,6 +41,12 @@ export class Merchants extends Resource {
 
   async retrieve(merchantId: string, options?: RequestOptions): Promise<WithResponse<Merchant>> {
     return this.call<Merchant>({ method: 'GET', path: `/v1/merchants/${pathId('merchantId', merchantId)}`, keyUse: 'read', expect: ['merchant'], ...opts(options) });
+  }
+
+  /** Rename the merchant (`display_name` shown on receipts). Unkeyed: sending the same name twice is harmless. */
+  async update(merchantId: string, params: MerchantUpdateParams, options?: RequestOptions): Promise<WithResponse<Merchant>> {
+    requireParams('params', params);
+    return this.call<Merchant>({ method: 'PATCH', path: `/v1/merchants/${pathId('merchantId', merchantId)}`, body: params, keyUse: 'unkeyed', expect: ['merchant'], ...opts(options) });
   }
 
   async list(params: ListParams = {}, options?: RequestOptions): Promise<WithResponse<ListPage<Merchant>>> {

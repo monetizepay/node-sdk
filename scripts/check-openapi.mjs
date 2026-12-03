@@ -85,7 +85,7 @@ const pairs = {
   Customer: 'CustomerOut', PaymentMethod: 'PaymentMethodOut', Event: 'EventOut', Delivery: 'DeliveryOut',
   WebhookEndpoint: 'WebhookEndpointOut', WebhookEndpointWithSecret: 'WebhookEndpointCreated', Platform: 'PlatformOut',
   CollectConfig: 'CollectConfigOut', PartialApproval: 'PartialApprovalOut', ProcessorConnection: 'ProcessorConnectionOut',
-  PaymentCreateParams: null, MerchantCreateParams: 'MerchantCreate', MerchantDisconnectParams: 'DisconnectCreate', TerminalCreateParams: 'TerminalCreate',
+  PaymentCreateParams: null, MerchantCreateParams: 'MerchantCreate', MerchantUpdateParams: 'MerchantUpdate', MerchantDisconnectParams: 'DisconnectCreate', TerminalCreateParams: 'TerminalCreate',
   CustomerCreateParams: 'CustomerCreate', PaymentMethodCreateParams: 'PaymentMethodCreate',
   WebhookEndpointCreateParams: 'WebhookCreate', WebhookEndpointUpdateParams: 'WebhookUpdate',
   // 0.2.0 billing

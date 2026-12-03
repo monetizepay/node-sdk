@@ -8,6 +8,8 @@
  * - SignatureVerificationError: a webhook that did not verify.
  */
 
+import type { MerchantActivityInFlight } from './types.js';
+
 /** The error types the API documents (the errors guide, "Types"). */
 export type ApiErrorType =
   | 'invalid_request'
@@ -27,6 +29,8 @@ export interface ApiErrorBody {
   message: string;
   param: string | null;
   request_id?: string | null;
+  /** Present on `409 merchant_activity_in_flight`: ids of in-flight activity blocking disconnect. */
+  in_flight?: MerchantActivityInFlight;
   [key: string]: unknown;
 }
 
