@@ -1,11 +1,12 @@
 import type { RequestOptions } from '../http.js';
-import type { ListPage, ListParams } from '../types.js';
+import type { ListPage } from '../types.js';
 import type {
   BillingPortalSession,
   BillingPortalSessionCreateParams,
   BillingSettings,
   BillingSettingsUpdateParams,
   CheckoutLineItem,
+  CheckoutLineItemListParams,
   CheckoutSession,
   CheckoutSessionCreateParams,
   CheckoutSessionListParams,
@@ -25,6 +26,11 @@ import { Resource, opts, pathId, requireParams, type WithResponse } from './base
 
 function expandQuery(params: { expand?: string[] } | undefined): Record<string, unknown> {
   return params?.expand?.length ? { 'expand[]': params.expand } : {};
+}
+
+function listWithExpand<T extends { expand?: string[] }>(params: T): Record<string, unknown> {
+  const { expand, ...rest } = params;
+  return { ...rest, ...expandQuery({ expand }) };
 }
 
 export class CheckoutSessions extends Resource {
@@ -49,11 +55,11 @@ export class CheckoutSessions extends Resource {
   }
 
   async list(params: CheckoutSessionListParams = {}, options?: RequestOptions): Promise<WithResponse<ListPage<CheckoutSession>>> {
-    return this.call<ListPage<CheckoutSession>>({ method: 'GET', path: '/v1/checkout/sessions', query: { ...params }, keyUse: 'read', expect: ['list'], ...opts(options) });
+    return this.call<ListPage<CheckoutSession>>({ method: 'GET', path: '/v1/checkout/sessions', query: listWithExpand(params), keyUse: 'read', expect: ['list'], ...opts(options) });
   }
 
   listAll(params: CheckoutSessionListParams = {}, options?: RequestOptions): AsyncGenerator<CheckoutSession> {
-    return this.paginate<CheckoutSession>('/v1/checkout/sessions', { ...params }, options);
+    return this.paginate<CheckoutSession>('/v1/checkout/sessions', listWithExpand(params), options);
   }
 
   /**
@@ -64,8 +70,8 @@ export class CheckoutSessions extends Resource {
     return this.call<CheckoutSession>({ method: 'POST', path: `/v1/checkout/sessions/${pathId('sessionId', sessionId)}/expire`, keyUse: 'keyed', expect: ['checkout.session'], ...opts(options) });
   }
 
-  async listLineItems(sessionId: string, params: ListParams = {}, options?: RequestOptions): Promise<WithResponse<ListPage<CheckoutLineItem>>> {
-    return this.call<ListPage<CheckoutLineItem>>({ method: 'GET', path: `/v1/checkout/sessions/${pathId('sessionId', sessionId)}/line_items`, query: { ...params }, keyUse: 'read', expect: ['list'], ...opts(options) });
+  async listLineItems(sessionId: string, params: CheckoutLineItemListParams = {}, options?: RequestOptions): Promise<WithResponse<ListPage<CheckoutLineItem>>> {
+    return this.call<ListPage<CheckoutLineItem>>({ method: 'GET', path: `/v1/checkout/sessions/${pathId('sessionId', sessionId)}/line_items`, query: listWithExpand(params), keyUse: 'read', expect: ['list'], ...opts(options) });
   }
 }
 

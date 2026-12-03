@@ -232,3 +232,88 @@ test('subscriptions.update sends metadata empty string to clear all keys', async
   assert.equal(fetch.calls[0].url.pathname, '/v1/subscriptions/sub_1');
   assert.deepEqual(JSON.parse(fetch.calls[0].body), { metadata: '' });
 });
+
+test('refunds.create full refund derives deterministic idempotency key', async () => {
+  const rfd = { object: 'refund', id: 'rfd_1', payment_id: 'pay_1', amount_cents: 500, state: 'succeeded' };
+  const { mp, fetch } = client([{ status: 200, body: rfd }, { status: 200, body: rfd }]);
+  await mp.refunds.create({ payment_intent: 'pay_1' });
+  await mp.refunds.create({ payment: 'pay_1' });
+  assert.equal(fetch.calls[0].method, 'POST');
+  assert.equal(fetch.calls[0].url.pathname, '/v1/refunds');
+  assert.ok(fetch.calls[0].headers['idempotency-key']);
+  assert.equal(fetch.calls[0].headers['idempotency-key'], fetch.calls[1].headers['idempotency-key']);
+});
+
+test('refunds.create partial refund requires caller idempotencyKey and validates inputs', async () => {
+  const { mp, fetch } = client([{ status: 200, body: { object: 'refund', id: 'rfd_2' } }]);
+  await assert.rejects(
+    () => mp.refunds.create({ payment_intent: 'pay_1', amount: 200 }),
+    (e) => e instanceof InvalidRequestError && e.code === 'idempotency_key_required',
+  );
+  await assert.rejects(
+    () => mp.refunds.create({}),
+    (e) => e instanceof InvalidRequestError && e.code === 'parameter_missing',
+  );
+  await assert.rejects(
+    () => mp.refunds.create({ payment_intent: 'pay_1', amount: 0 }, { idempotencyKey: 'k1' }),
+    (e) => e instanceof InvalidRequestError && e.code === 'parameter_invalid',
+  );
+  assert.equal(fetch.calls.length, 0);
+  const out = await mp.refunds.create({ payment_intent: 'pay_1', amount: 200, reason: 'requested_by_customer' }, { idempotencyKey: 'rfd-part-1' });
+  assert.equal(out.id, 'rfd_2');
+  assert.equal(fetch.calls[0].headers['idempotency-key'], 'rfd-part-1');
+});
+
+test('refunds.create retries 502 processor_unavailable with identical Idempotency-Key and body', async () => {
+  const rfd = { object: 'refund', id: 'rfd_3', payment_id: 'pay_1', amount_cents: 500, state: 'succeeded' };
+  const { mp, fetch } = client([
+    { status: 502, body: { error: { type: 'upstream_error', code: 'processor_unavailable', message: 'try again', param: null } } },
+    { status: 200, body: rfd },
+  ], { maxRetries: 1 });
+  const out = await mp.refunds.create({ payment_intent: 'pay_1' });
+  assert.equal(out.id, 'rfd_3');
+  assert.equal(fetch.calls.length, 2);
+  assert.equal(fetch.calls[0].method, 'POST');
+  assert.equal(fetch.calls[1].method, 'POST');
+  assert.equal(fetch.calls[0].url.pathname, '/v1/refunds');
+  assert.equal(fetch.calls[1].url.pathname, '/v1/refunds');
+  assert.ok(fetch.calls[0].headers['idempotency-key']);
+  assert.equal(fetch.calls[0].headers['idempotency-key'], fetch.calls[1].headers['idempotency-key']);
+  assert.equal(fetch.calls[0].body, fetch.calls[1].body);
+});
+
+test('refunds.list and listAll paginate GET /v1/refunds', async () => {
+  const { mp, fetch } = client([
+    { status: 200, body: { object: 'list', data: [{ object: 'refund', id: 'rfd_1' }], has_more: true, next_cursor: 'cur_2' } },
+    { status: 200, body: { object: 'list', data: [{ object: 'refund', id: 'rfd_2' }], has_more: false, next_cursor: null } },
+  ]);
+  const ids = [];
+  for await (const r of mp.refunds.listAll({ payment_intent: 'pay_1', limit: 1 })) ids.push(r.id);
+  assert.deepEqual(ids, ['rfd_1', 'rfd_2']);
+  assert.equal(fetch.calls[0].url.pathname, '/v1/refunds');
+  assert.equal(fetch.calls[0].url.searchParams.get('payment_intent'), 'pay_1');
+  assert.equal(fetch.calls[1].url.searchParams.get('cursor'), 'cur_2');
+});
+
+test('checkout.sessions.list and listLineItems serialize expand[] and ending_before', async () => {
+  const page = { object: 'list', data: [], has_more: false, next_cursor: null };
+  const { mp, fetch } = client([{ status: 200, body: page }, { status: 200, body: page }]);
+  await mp.checkout.sessions.list({ expand: ['line_items'], ending_before: 'cs_0' });
+  await mp.checkout.sessions.listLineItems('cs_1', { expand: ['data.price'], ending_before: 'li_0' });
+  assert.deepEqual(fetch.calls[0].url.searchParams.getAll('expand[]'), ['line_items']);
+  assert.equal(fetch.calls[0].url.searchParams.get('ending_before'), 'cs_0');
+  assert.equal(fetch.calls[0].url.searchParams.get('expand'), null);
+  assert.deepEqual(fetch.calls[1].url.searchParams.getAll('expand[]'), ['data.price']);
+  assert.equal(fetch.calls[1].url.searchParams.get('ending_before'), 'li_0');
+});
+
+test('customers.list stripe_id and paymentMethods.list type query params', async () => {
+  const page = { object: 'list', data: [], has_more: false, next_cursor: null };
+  const { mp, fetch } = client([{ status: 200, body: page }, { status: 200, body: page }]);
+  await mp.customers.list({ stripe_id: 'cus_stripe_1', ending_before: 'cus_9' });
+  await mp.paymentMethods.list({ type: 'card', ending_before: 'pm_9' });
+  assert.equal(fetch.calls[0].url.searchParams.get('stripe_id'), 'cus_stripe_1');
+  assert.equal(fetch.calls[0].url.searchParams.get('ending_before'), 'cus_9');
+  assert.equal(fetch.calls[1].url.searchParams.get('type'), 'card');
+  assert.equal(fetch.calls[1].url.searchParams.get('ending_before'), 'pm_9');
+});

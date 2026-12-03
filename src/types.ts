@@ -22,6 +22,8 @@ export interface ListParams {
   cursor?: string;
   /** The id of the last object of the page you have. Send this or `cursor`, not both. */
   starting_after?: string;
+  /** The id of the first object of the page you have, to page backward. */
+  ending_before?: string;
 }
 
 export interface Deleted {
@@ -202,7 +204,8 @@ export type PaymentFailureCode =
   | 'terminal_error'
   | 'transaction_not_found'
   | 'partial_approval'
-  | 'amount_mismatch';
+  | 'amount_mismatch'
+  | 'payment_method_blocked';
 
 export interface TerminalOptions {
   tip?: boolean;
@@ -361,6 +364,22 @@ export interface Refund {
   currency: string;
 }
 
+export interface RefundListParams extends ListParams {
+  /** Filter refunds and voids to one payment (`pay_...`). */
+  payment_intent?: string;
+}
+
+export interface RefundCreateParams {
+  /** The payment to refund (`pay_...`). Send `payment_intent` or `payment`. */
+  payment_intent?: string;
+  /** Alias for `payment_intent` (`pay_...`). */
+  payment?: string;
+  /** Amount in cents; omit to refund the remaining balance. Partial refunds require `options.idempotencyKey`. */
+  amount?: number;
+  /** Optional reason (echoed only). */
+  reason?: 'duplicate' | 'fraudulent' | 'requested_by_customer';
+}
+
 // ---------------------------------------------------------------- customers and saved cards
 
 export interface Customer {
@@ -376,6 +395,7 @@ export interface Customer {
   description?: string | null;
   metadata: Metadata;
   test_clock?: string | null;
+  stripe_id?: string | null;
 }
 
 export interface CustomerCreateParams {
@@ -387,6 +407,8 @@ export interface CustomerCreateParams {
   metadata?: Metadata;
   /** Test mode only: put the customer (and its subscriptions) on a test clock (`clock_...`). */
   test_clock?: string | null;
+  /** The Stripe customer id this customer came from. Unique per merchant (`409 stripe_id_in_use`). */
+  stripe_id?: string | null;
 }
 
 export interface CustomerUpdateParams {
@@ -396,11 +418,13 @@ export interface CustomerUpdateParams {
   description?: string | null;
   /** Merges key by key: `""` removes a key; `""` for the whole field removes every key. */
   metadata?: Metadata | '' | null;
+  stripe_id?: string | null;
 }
 
 export interface CustomerListParams extends ListParams {
   merchant_id?: string;
   email?: string;
+  stripe_id?: string;
   include_deleted?: boolean;
 }
 
@@ -439,6 +463,8 @@ export interface PaymentMethodListParams extends ListParams {
   merchant_id?: string;
   customer?: string;
   include_deleted?: boolean;
+  /** Every saved method is a card; accepted for Stripe-compatible callers. */
+  type?: 'card';
 }
 
 // ---------------------------------------------------------------- webhooks and events

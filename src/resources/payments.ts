@@ -10,6 +10,8 @@ import type {
   PaymentRefundParams,
   Receipt,
   Refund,
+  RefundCreateParams,
+  RefundListParams,
   SimulateParams,
 } from '../types.js';
 import { Resource, opts, pathId, requireParams, type WithResponse } from './base.js';
@@ -114,7 +116,9 @@ export class Payments extends Resource {
    * Refund a settled payment, in full (no amount) or in part.
    *
    * A full refund (no `amount_cents`) without an `idempotencyKey` uses a key derived from the
-   * payment, so it is made once however often it is sent. A partial refund needs your own
+   * payment, so it is made once however often it is sent. `payments.refund` and `refunds.create`
+   * share the full-refund key, so pick one of the two methods per payment (calling both for a
+   * full refund within 24 hours answers `idempotency_key_reused`, nothing sent). A partial refund needs your own
    * `idempotencyKey`, one per logical refund, kept with the return it pays: the SDK cannot tell
    * a retry from a second refund of the same amount, so it refuses to guess and sends nothing.
    * The service keeps a refusal under its key for 24 hours: after `409 not_settled_use_void` and a
@@ -171,9 +175,68 @@ export class Payments extends Resource {
 }
 
 export class Refunds extends Resource {
+  /**
+   * Create a refund (`POST /v1/refunds`), in full (no `amount`) or in part.
+   *
+   * Follows the same safety rules as `payments.refund`: a full refund without an `idempotencyKey`
+   * derives a deterministic key from the payment id; a partial refund (`amount` set) requires
+   * your own `idempotencyKey` and refuses to guess. `refunds.create` and `payments.refund` share
+   * the full-refund key, so pick one of the two methods per payment (calling both for a full
+   * refund within 24 hours answers `idempotency_key_reused`, nothing sent).
+   */
+  async create(params: RefundCreateParams, options?: RequestOptions): Promise<WithResponse<Refund>> {
+    requireParams('params', params);
+    const paymentId = params.payment_intent ?? params.payment;
+    if (typeof paymentId !== 'string' || !paymentId) {
+      throw new InvalidRequestError({
+        message: 'payment_intent (or payment) is required: the pay_... id to refund.',
+        type: 'invalid_request',
+        code: 'parameter_missing',
+        param: 'payment_intent',
+      });
+    }
+    const amount = params.amount;
+    if (amount !== undefined && (!Number.isSafeInteger(amount) || amount < 1)) {
+      throw new InvalidRequestError({
+        message: 'amount must be a positive whole number of cents.',
+        type: 'invalid_request',
+        code: 'parameter_invalid',
+        param: 'amount',
+      });
+    }
+    if (amount !== undefined && (options?.idempotencyKey === undefined || options.idempotencyKey === null)) {
+      throw new InvalidRequestError({
+        message: 'A partial refund needs an idempotencyKey: one per logical refund, stored with it and ' +
+          'reused only to retry that refund. Nothing was sent.',
+        type: 'invalid_request',
+        code: 'idempotency_key_required',
+        param: 'Idempotency-Key',
+      });
+    }
+    return this.call<Refund>({
+      method: 'POST',
+      path: '/v1/refunds',
+      body: params,
+      keyUse: 'keyed',
+      defaultKey: amount === undefined ? fullRefundKey(paymentId) : undefined,
+      expect: ['refund'],
+      ...opts(options),
+    });
+  }
+
   /** Retrieve a refund or void. */
   async retrieve(refundId: string, options?: RequestOptions): Promise<WithResponse<Refund>> {
     return this.call<Refund>({ method: 'GET', path: `/v1/refunds/${pathId('refundId', refundId)}`, keyUse: 'read', expect: ['refund'], ...opts(options) });
+  }
+
+  /** One page of refunds and voids, newest first. */
+  async list(params: RefundListParams = {}, options?: RequestOptions): Promise<WithResponse<ListPage<Refund>>> {
+    return this.call<ListPage<Refund>>({ method: 'GET', path: '/v1/refunds', query: { ...params }, keyUse: 'read', expect: ['list'], ...opts(options) });
+  }
+
+  /** Every refund and void matching the params, following `next_cursor`. */
+  listAll(params: RefundListParams = {}, options?: RequestOptions): AsyncGenerator<Refund> {
+    return this.paginate<Refund>('/v1/refunds', { ...params }, options);
   }
 }
 

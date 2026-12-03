@@ -53,6 +53,12 @@ async function main(nonce: string): Promise<void> {
     disconnect_reason: 'requested',
     disconnected_via: 'api',
   };
+  await mp.refunds.create({ payment_intent: 'pay_1' });
+  await mp.refunds.list({ payment_intent: 'pay_1', ending_before: 'rfd_0' });
+  await mp.customers.list({ stripe_id: 'cus_s_1', ending_before: 'cus_0' });
+  await mp.paymentMethods.list({ type: 'card' });
+  await mp.checkout.sessions.list({ expand: ['line_items'] });
+  await mp.checkout.sessions.listLineItems('cs_1', { expand: ['data.price'] });
   void ConflictError;
   void outcome; void replayed; void event; void session; void paid; void clock; void type;
   void renamed; void updateParams; void inFlight; void disconnectNoBody; void disconnectParams; void stateChanged;
