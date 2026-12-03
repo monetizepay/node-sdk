@@ -1,7 +1,8 @@
 // Compiled (never run) by `npm run typecheck`: the published types as a user sees them.
 import MonetizePayDefault, {
-  MonetizePay, OutcomeUnknownError, PaymentError, readPaymentOutcome, constructEvent,
+  MonetizePay, OutcomeUnknownError, PaymentError, ConflictError, readPaymentOutcome, constructEvent,
   type Payment, type PaymentOutcome, type Event, type WithResponse, type RequestOptions,
+  type Merchant, type MerchantDisconnectParams, type MerchantStateChangedData,
   type Subscription, type Invoice, type TestClock, type CheckoutSession, type BillingEventType,
 } from '@monetizepay/node';
 
@@ -37,6 +38,18 @@ async function main(nonce: string): Promise<void> {
   const paid: Invoice = await mp.invoices.pay('in_1', { payment_method: 'pm_2' }, { idempotencyKey: 'pay-in_1-2' });
   const clock: TestClock = await mp.testHelpers.testClocks.advanceAndWait('clock_1', 2, { timeoutMs: 60_000 });
   const type: BillingEventType = 'invoice.payment_failed';
+  const disconnected: WithResponse<Merchant> = await mp.merchants.disconnect('mch_1', { reason: 'Closed' });
+  const disconnectNoBody: WithResponse<Merchant> = await mp.merchants.disconnect('mch_1');
+  const disconnectParams: MerchantDisconnectParams = { reason: null };
+  const stateChanged: MerchantStateChangedData = {
+    object: disconnected,
+    previous_state: 'active',
+    processor_disconnected: true,
+    disconnect_reason: 'requested',
+    disconnected_via: 'api',
+  };
+  void ConflictError;
   void outcome; void replayed; void event; void session; void paid; void clock; void type;
+  void disconnectNoBody; void disconnectParams; void stateChanged;
 }
 void main;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { InvalidRequestError, MonetizePay, PermissionError, VERSION } from '../dist/esm/index.js';
+import { ConflictError, InvalidRequestError, MonetizePay, PermissionError, VERSION } from '../dist/esm/index.js';
 import { KEYED, LIVE_KEY, PAYMENT, TEST_KEY, answerFor, client } from './helpers.mjs';
 import { routes } from './routes.mjs';
 
@@ -113,4 +113,56 @@ test('the base URL option is used', async () => {
 test('a 2xx that is not an object on a read is refused', async () => {
   const { mp } = client([{ status: 200, body: '"text"' }]);
   await assert.rejects(mp.me.retrieve(), (e) => e.code === 'response_invalid');
+});
+
+test('merchants.disconnect sends optional reason and returns the merchant', async () => {
+  const disconnected = {
+    object: 'merchant',
+    id: 'mch_1',
+    created: 1,
+    livemode: false,
+    display_name: 'Shop',
+    state: 'read_only',
+    processor_connected: false,
+    metadata: {},
+  };
+  const { mp, fetch } = client([{ status: 200, body: disconnected }, { status: 200, body: disconnected }]);
+  const first = await mp.merchants.disconnect('mch_1', { reason: 'Closed account' });
+  assert.equal(first.state, 'read_only');
+  assert.equal(first.processor_connected, false);
+  assert.equal(fetch.calls[0].method, 'POST');
+  assert.equal(fetch.calls[0].url.pathname, '/v1/merchants/mch_1/disconnect');
+  assert.deepEqual(JSON.parse(fetch.calls[0].body), { reason: 'Closed account' });
+  assert.equal(fetch.calls[0].headers['idempotency-key'], undefined);
+
+  const second = await mp.merchants.disconnect('mch_1');
+  assert.equal(second.id, 'mch_1');
+  assert.deepEqual(JSON.parse(fetch.calls[1].body), {});
+});
+
+test('409 merchant_disconnected throws ConflictError without retrying', async () => {
+  const { mp, fetch } = client([
+    {
+      status: 409,
+      body: {
+        error: {
+          type: 'conflict',
+          code: 'merchant_disconnected',
+          message: 'Merchant is disconnected.',
+          param: null,
+          request_id: 'req_1',
+        },
+      },
+    },
+  ], { maxRetries: 2 });
+  await assert.rejects(
+    mp.payments.create(KEYED),
+    (e) =>
+      e instanceof ConflictError &&
+      e.code === 'merchant_disconnected' &&
+      e.statusCode === 409 &&
+      e.outcomeUnknown === false &&
+      e.paymentMayExist === false,
+  );
+  assert.equal(fetch.calls.length, 1);
 });

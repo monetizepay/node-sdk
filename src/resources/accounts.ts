@@ -13,6 +13,7 @@ import type {
   Merchant,
   MerchantConnectParams,
   MerchantCreateParams,
+  MerchantDisconnectParams,
   PaymentMethod,
   PaymentMethodCreateParams,
   PaymentMethodListParams,
@@ -56,6 +57,16 @@ export class Merchants extends Resource {
   async connect(merchantId: string, params: MerchantConnectParams = {}, options?: RequestOptions): Promise<WithResponse<ProcessorConnection>> {
     requireParams('params', params);
     return this.call<ProcessorConnection>({ method: 'POST', path: `/v1/merchants/${pathId('merchantId', merchantId)}/connect`, body: params, keyUse: 'unkeyed', expect: ['processor_connection'], ...opts(options) });
+  }
+
+  /**
+   * Disconnect a merchant from its payments account at once, live or test.
+   * Idempotent: calling it again on a merchant with nothing connected changes nothing
+   * and returns the merchant.
+   */
+  async disconnect(merchantId: string, params: MerchantDisconnectParams = {}, options?: RequestOptions): Promise<WithResponse<Merchant>> {
+    requireParams('params', params);
+    return this.call<Merchant>({ method: 'POST', path: `/v1/merchants/${pathId('merchantId', merchantId)}/disconnect`, body: params, keyUse: 'unkeyed', expect: ['merchant'], ...opts(options) });
   }
 
   /** Where to embed the hosted card form for this merchant. */
