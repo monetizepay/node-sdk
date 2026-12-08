@@ -93,7 +93,7 @@ test('customers and webhooks get a key too (optional on the API, never left out 
     { status: 200, body: { object: 'webhook_endpoint', id: 'whk_1' } },
   ]);
   await mp.customers.create({ email: 'a@example.com' });
-  await mp.webhookEndpoints.create({ url: 'https://hooks.example.com/webhooks/zeropoint' });
+  await mp.webhookEndpoints.create({ url: 'https://hooks.example.com/webhooks/monetizepay' });
   await mp.webhookEndpoints.rotateSecret('whk_1');
   for (const call of fetch.calls) assert.ok(call.headers['idempotency-key']);
 });

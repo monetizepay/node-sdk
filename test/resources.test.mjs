@@ -73,14 +73,18 @@ test('ids that could change the path are refused', async () => {
   assert.equal(fetch.calls.length, 0);
 });
 
-test('account is sent as MonetizePay-Account and ZeroPoint-Account with the same value', async () => {
+test('account is sent only as MonetizePay-Account with no zeropoint header', async () => {
   const { mp, fetch } = client([{ status: 200, body: PAYMENT }, { status: 200, body: PAYMENT }]);
   await mp.payments.retrieve('pay_1', { account: 'mch_1' });
   assert.equal(fetch.calls[0].headers['monetizepay-account'], 'mch_1');
-  assert.equal(fetch.calls[0].headers['zeropoint-account'], 'mch_1');
+  for (const name of Object.keys(fetch.calls[0].headers)) {
+    assert.ok(!name.toLowerCase().includes('zeropoint'), `unexpected header: ${name}`);
+  }
   await mp.payments.retrieve('pay_1');
   assert.equal(fetch.calls[1].headers['monetizepay-account'], undefined);
-  assert.equal(fetch.calls[1].headers['zeropoint-account'], undefined);
+  for (const name of Object.keys(fetch.calls[1].headers)) {
+    assert.ok(!name.toLowerCase().includes('zeropoint'), `unexpected header: ${name}`);
+  }
 });
 
 test('account must be a merchant id', async () => {
