@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (12/08/2026)
 
 - Removed the legacy `ZeroPoint-Account` request header; calls with `account` now send only `MonetizePay-Account`.
 - Removed the `ZeroPoint-Signature` fallback from the README webhook example; deliveries use `MonetizePay-Signature`.
