@@ -55,8 +55,7 @@ export interface RequestOptions {
    */
   idempotencyKey?: string;
   /**
-   * The merchant (`mch_...`) a request acts on, sent as the `MonetizePay-Account` header (and,
-   * with the same value, the older `ZeroPoint-Account` name, until every server accepts the new one).
+   * The merchant (`mch_...`) a request acts on, sent as the `MonetizePay-Account` header.
    */
   account?: string;
   /** Per-call timeout for each attempt, in milliseconds. */
@@ -330,9 +329,7 @@ export class HttpClient {
     guardPayload(call.query);
     if (key) headers['Idempotency-Key'] = key;
     if (options.account) {
-      // Both names, same value: a server that predates MonetizePay-Account still reads the old one.
       headers['MonetizePay-Account'] = options.account;
-      headers['ZeroPoint-Account'] = options.account;
     }
 
     if (signal?.aborted) {

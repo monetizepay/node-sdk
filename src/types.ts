@@ -213,7 +213,7 @@ export interface TerminalOptions {
 }
 
 /**
- * Present only when the card approved part of the amount. ZeroPoint never accepts a partial
+ * Present only when the card approved part of the amount. Monetize.Pay never accepts a partial
  * approval: the payment failed and the partial sale is voided. `reversed` turns true once the
  * void is confirmed and never goes back.
  */

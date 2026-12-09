@@ -73,7 +73,7 @@ const OMITTED_IN = {
     'billing_address_collection', 'locale', 'submit_type', 'payment_method_collection', 'phone_number_collection',
     'tax_id_collection', 'invoice_creation', 'adaptive_pricing', 'expand'],
   CheckoutSession: ['customer_details', 'wallet', 'automatic_tax', 'customer_creation', 'payment_method_types',
-    'zeropoint_payment_status'],
+    'monetizepay_payment_status'],
   CheckoutLineItem: [],
   // Not supported in this release (anchors; proration only exists on a change).
   SubscriptionCreateParams: ['billing_cycle_anchor', 'proration_behavior'],

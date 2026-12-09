@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 (12/08/2026)
+
+- Removed the legacy `ZeroPoint-Account` request header; calls with `account` now send only `MonetizePay-Account`.
+- Removed the `ZeroPoint-Signature` fallback from the README webhook example; deliveries use `MonetizePay-Signature`.
+- Replaced remaining references to the old product name in TypeScript doc comments and the OpenAPI check (`monetizepay_payment_status`).
+
 ## 0.4.0 (12/03/2026)
 
 Catches up with API 0.11.25.

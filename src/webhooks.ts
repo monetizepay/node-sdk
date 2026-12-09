@@ -92,9 +92,8 @@ function check(header: unknown, body: unknown, keys: Buffer[], tolerance: number
 }
 
 /**
- * True when `signatureHeader` (the `MonetizePay-Signature` header; deliveries
- * also carry the same value as `ZeroPoint-Signature`) signs `rawBody` with one of the
- * secrets, within the tolerance. Untrusted input never throws; a bad configuration does.
+ * True when `signatureHeader` (the `MonetizePay-Signature` header) signs `rawBody` with one of
+ * the secrets, within the tolerance. Untrusted input never throws; a bad configuration does.
  */
 export function verifyWebhookSignature(
   signatureHeader: string | null | undefined,

@@ -34,7 +34,7 @@ export type PaymentOutcome =
   /**
    * Unknown: `processor_unverified`, `amount_mismatch`, a terminal failure that is not proof, or
    * a code this library does not know. Take no other payment for this order and do not tell the
-   * customer it was declined. Send the payment id and request id to your ZeroPoint contact.
+   * customer it was declined. Send the payment id and request id to your Monetize.Pay contact.
    */
   | 'unknown';
 
