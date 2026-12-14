@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0 (unreleased)
+
+- Added held renewal listing and release requests. Added current API coverage for stores, batches,
+  settlements, wallet configuration, payment capture and tips, sandbox reset, subscription pause,
+  resume and renewal release, terminal refunds, and agent setup polling.
+- Preserved the pending state for terminal refunds and updated types to API 0.11.29.
+- Removed the retired test merchant settlement helper.
+
 ## 0.5.0 (12/08/2026)
 
 - Removed the legacy `ZeroPoint-Account` request header; calls with `account` now send only `MonetizePay-Account`.

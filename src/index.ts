@@ -32,5 +32,6 @@ export type { RequestOptions, LastResponse } from './http.js';
 export type { WithResponse } from './resources/base.js';
 export type * from './types.js';
 export type * from './types-billing.js';
+export type { HeldRenewal, Store, BatchSummary, Settlement } from './resources/current-api.js';
 export { VERSION } from './version.js';
 export { MonetizePay as default } from './client.js';

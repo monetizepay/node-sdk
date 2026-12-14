@@ -129,6 +129,22 @@ export class Subscriptions extends Resource {
     return this.call<Subscription>({ method: 'POST', path: `/v1/subscriptions/${pathId('subscriptionId', subscriptionId)}/scheduled_change/cancel`, keyUse: 'unkeyed', expect: ['subscription'], ...opts(options) });
   }
 
+  async pause(subscriptionId: string, params: { resumes_at?: number | null } = {}, options?: RequestOptions): Promise<WithResponse<Subscription>> {
+    return this.call({ method: 'POST', path: `/v1/subscriptions/${pathId('subscriptionId', subscriptionId)}/pause`, body: params, keyUse: 'keyed', expect: ['subscription'], ...opts(options) });
+  }
+
+  async resume(subscriptionId: string, options?: RequestOptions): Promise<WithResponse<Subscription>> {
+    return this.call({ method: 'POST', path: `/v1/subscriptions/${pathId('subscriptionId', subscriptionId)}/resume`, keyUse: 'keyed', expect: ['subscription'], ...opts(options) });
+  }
+
+  async releaseRenewal(subscriptionId: string, params: { fingerprint: string }, options?: RequestOptions): Promise<WithResponse<Record<string, unknown>>> {
+    return this.call({ method: 'POST', path: `/v1/subscriptions/${pathId('subscriptionId', subscriptionId)}/release_renewal`, body: params, keyUse: 'keyed', ...opts(options) });
+  }
+
+  async removeDiscount(subscriptionId: string, options?: RequestOptions): Promise<WithResponse<Subscription>> {
+    return this.call({ method: 'DELETE', path: `/v1/subscriptions/${pathId('subscriptionId', subscriptionId)}/discount`, keyUse: 'unkeyed', expect: ['subscription'], ...opts(options) });
+  }
+
   async list(params: SubscriptionListParams = {}, options?: RequestOptions): Promise<WithResponse<ListPage<Subscription>>> {
     return this.call<ListPage<Subscription>>({ method: 'GET', path: '/v1/subscriptions', query: { ...params }, keyUse: 'read', expect: ['list'], ...opts(options) });
   }

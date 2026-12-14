@@ -33,6 +33,14 @@ for (const [name, run, method, path, keyed, object] of routes) {
   });
 }
 
+test('refund pending status is preserved for asynchronous terminal confirmation', async () => {
+  const pending = { object: 'refund', id: 'rfd_1', state: 'pending', status: 'pending', payment_id: 'pay_1' };
+  const { mp } = client([{ status: 201, body: pending }]);
+  const refund = await mp.terminals.refund('term_1', { payment_id: 'pay_1' });
+  assert.equal(refund.state, 'pending');
+  assert.equal(refund.status, 'pending');
+});
+
 test('listAll follows next_cursor and stops when has_more is false', async () => {
   const { mp, fetch } = client([list([{ id: 'pay_3' }, { id: 'pay_2' }], true, 'cur_2'), list([{ id: 'pay_1' }])]);
   const ids = [];
@@ -60,7 +68,6 @@ test('test-only helpers refuse a live key before sending', async () => {
   const { mp, fetch } = client([], {}, LIVE_KEY);
   assert.equal(mp.livemode, true);
   await assert.rejects(mp.sandbox.terminals.simulate('term_1', { payment_id: 'pay_1', outcome: 'approve' }), (e) => e instanceof PermissionError && e.code === 'live_mode_unavailable');
-  await assert.rejects(mp.testHelpers.merchants.settle('mch_1'), PermissionError);
   await assert.rejects(mp.webhookEndpoints.test('whk_1', { event_type: 'invoice.paid', merchant_id: 'mch_1' }), PermissionError);
   assert.equal(fetch.calls.length, 0);
 });

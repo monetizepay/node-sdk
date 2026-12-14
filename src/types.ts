@@ -135,6 +135,7 @@ export interface CollectConfig {
   sandbox_form_url: string | null;
   /** Published sandbox test cards, for typing into the test card form. Test mode only. */
   test_cards: TestCard[];
+  wallets?: Record<string, unknown>;
 }
 
 // ---------------------------------------------------------------- terminals
@@ -254,6 +255,11 @@ export interface Payment {
   partial_approval: PartialApproval | null;
   invoice: string | null;
   checkout_session?: string | null;
+  capture_method?: string | null;
+  authorized_cents?: number | null;
+  captured_cents?: number | null;
+  captured?: boolean;
+  store_id?: string | null;
 }
 
 export interface Consent {
@@ -279,6 +285,8 @@ interface PaymentCreateBase {
   platform_reference: string;
   description?: string | null;
   metadata?: Metadata;
+  capture_method?: string;
+  store_id?: string | null;
 }
 
 /** A card-present payment on a terminal. The answer is `202` with the payment pending. */

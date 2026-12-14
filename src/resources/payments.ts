@@ -71,6 +71,16 @@ export class Payments extends Resource {
     return this.call<Payment>({ method: 'GET', path: `/v1/payments/${pathId('paymentId', paymentId)}`, keyUse: 'read', expect: ['payment'], ...opts(options) });
   }
 
+  /** Capture an authorized payment. */
+  async capture(paymentId: string, params: { amount_cents?: number; tip_cents?: number } = {}, options?: RequestOptions): Promise<WithResponse<Payment>> {
+    return this.call({ method: 'POST', path: `/v1/payments/${pathId('paymentId', paymentId)}/capture`, body: params, keyUse: 'keyed', expect: ['payment'], ...opts(options) });
+  }
+
+  /** Adjust the tip on a payment. */
+  async tip(paymentId: string, params: { tip_cents: number }, options?: RequestOptions): Promise<WithResponse<Payment>> {
+    return this.call({ method: 'POST', path: `/v1/payments/${pathId('paymentId', paymentId)}/tip`, body: params, keyUse: 'keyed', expect: ['payment'], ...opts(options) });
+  }
+
   /** One page of payments, newest first. */
   async list(params: PaymentListParams = {}, options?: RequestOptions): Promise<WithResponse<ListPage<Payment>>> {
     return this.call<ListPage<Payment>>({ method: 'GET', path: '/v1/payments', query: { ...params }, keyUse: 'read', expect: ['list'], ...opts(options) });

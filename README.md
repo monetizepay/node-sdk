@@ -248,6 +248,24 @@ const portal = await mp.billingPortal.sessions.create({ customer: customerId, re
   `409 subscription_exists` are never retried: wait, or send the customer to the portal.
 - Monetize.Pay sends no email to your customers: send reminders and receipts from the events.
 
+## Held renewals
+
+List held renewals and request a release with the page fingerprint. A release request does not
+charge the customer immediately; billing handles the renewal on a later billing pass.
+
+```ts
+const held = await mp.heldRenewals.list({ merchant_id: 'mch_...' });
+if (held.data.length && held.data[0].releasable && held.data[0].fingerprint) {
+  await mp.heldRenewals.release({
+    merchant_id: 'mch_...',
+    fingerprint: held.data[0].fingerprint,
+  });
+}
+```
+
+Refunds may answer with `state: 'pending'` and `status: 'pending'` while a physical terminal
+confirms the operation. Keep that state pending until a later API response confirms the outcome.
+
 ## Test helpers
 
 These work with a test key only; with a live key they refuse before sending.

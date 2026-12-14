@@ -449,6 +449,8 @@ export interface SubscriptionCreateParams {
   /** The customer's saved card (required by the API). */
   default_payment_method: string;
   promotion_code?: string | null;
+  trial_period_days?: number | null;
+  trial_settings?: Record<string, unknown> | null;
   metadata?: Metadata;
   /** `allow_incomplete` (default): a declined first payment answers the subscription `incomplete`. */
   payment_behavior?: 'allow_incomplete' | 'error_if_incomplete';
@@ -467,6 +469,8 @@ export interface SubscriptionUpdateParams {
   metadata?: Record<string, string> | '';
   default_payment_method?: string;
   cancel_at_period_end?: boolean;
+  promotion_code?: string | null;
+  discounts?: Array<Record<string, unknown>> | null;
 }
 
 export interface SubscriptionRetrieveParams {
@@ -555,6 +559,7 @@ export interface InvoicePayParams {
 
 export interface InvoicePreviewParams {
   subscription: string;
+  discounts?: Array<Record<string, unknown>> | null;
   subscription_details?: {
     items: Array<{ id: string; price: string }>;
     proration_behavior?: 'always_invoice' | null;
@@ -586,6 +591,7 @@ export interface BillingPortalSession {
 export interface BillingPortalSessionCreateParams {
   customer: string;
   return_url?: string | null;
+  flow_data?: Record<string, unknown> | null;
 }
 
 export type SubscriptionGuard = 'off' | 'price' | 'product' | 'customer';
@@ -616,6 +622,9 @@ export interface BillingSettingsUpdateParams {
   portal?: Record<string, boolean> | null;
   min_retry_gap_s?: number | null;
   subscription_guard?: SubscriptionGuard | null;
+  customer_emails?: Record<string, unknown> | null;
+  late_renewal?: Record<string, unknown> | null;
+  cardless_trials?: Record<string, unknown> | null;
 }
 
 // ---------------------------------------------------------------- test clocks and helpers
