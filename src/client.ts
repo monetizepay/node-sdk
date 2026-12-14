@@ -15,10 +15,10 @@ import {
   TestClocks,
   TestHelperCheckoutSessions,
   TestHelperInvoices,
-  TestHelperMerchants,
   TestHelperPaymentMethods,
 } from './resources/test-helpers.js';
 import { Deliveries, Events, WebhookEndpoints, Webhooks } from './resources/webhooks.js';
+import { AgentSetup, HeldRenewals, MerchantExtras, SandboxAdmin } from './resources/current-api.js';
 
 export interface MonetizePayOptions {
   /** Default `https://api.monetize.pay`. https only; http only for localhost. */
@@ -101,6 +101,10 @@ export class MonetizePay {
   readonly events: Events;
   readonly webhooks: Webhooks;
   readonly sandbox: { readonly terminals: SandboxTerminals };
+  readonly agentSetup: AgentSetup;
+  readonly heldRenewals: HeldRenewals;
+  readonly merchantData: MerchantExtras;
+  readonly sandboxAdmin: SandboxAdmin;
   readonly products: Products;
   readonly prices: Prices;
   readonly coupons: Coupons;
@@ -111,7 +115,6 @@ export class MonetizePay {
   readonly billingPortal: { readonly sessions: BillingPortalSessions };
   readonly billingSettings: BillingSettingsResource;
   readonly testHelpers: {
-    readonly merchants: TestHelperMerchants;
     readonly testClocks: TestClocks;
     readonly checkout: { readonly sessions: TestHelperCheckoutSessions };
     readonly invoices: TestHelperInvoices;
@@ -162,6 +165,10 @@ export class MonetizePay {
     this.events = new Events(http, live);
     this.webhooks = new Webhooks();
     this.sandbox = Object.freeze({ terminals: new SandboxTerminals(http, live) });
+    this.agentSetup = new AgentSetup(http, live);
+    this.heldRenewals = new HeldRenewals(http, live);
+    this.merchantData = new MerchantExtras(http, live);
+    this.sandboxAdmin = new SandboxAdmin(http, live);
     this.products = new Products(http, live);
     this.prices = new Prices(http, live);
     this.coupons = new Coupons(http, live);
@@ -172,7 +179,6 @@ export class MonetizePay {
     this.billingPortal = Object.freeze({ sessions: new BillingPortalSessions(http, live) });
     this.billingSettings = new BillingSettingsResource(http, live);
     this.testHelpers = Object.freeze({
-      merchants: new TestHelperMerchants(http, live),
       testClocks: new TestClocks(http, live, { sleep, now }),
       checkout: Object.freeze({ sessions: new TestHelperCheckoutSessions(http, live) }),
       invoices: new TestHelperInvoices(http, live),

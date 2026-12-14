@@ -114,6 +114,11 @@ export class Terminals extends Resource {
   async ping(terminalId: string, options?: RequestOptions): Promise<WithResponse<Terminal>> {
     return this.call<Terminal>({ method: 'POST', path: `/v1/terminals/${pathId('terminalId', terminalId)}/ping`, keyUse: 'unkeyed', expect: ['terminal'], ...opts(options) });
   }
+
+  /** Request a terminal refund; physical device refunds may remain pending until confirmed. */
+  async refund(terminalId: string, params: { payment_id: string; amount_cents?: number; reason?: string }, options?: RequestOptions): Promise<WithResponse<import('../types.js').Refund>> {
+    return this.call({ method: 'POST', path: `/v1/terminals/${pathId('terminalId', terminalId)}/refund`, body: params, keyUse: 'keyed', expect: ['refund'], ...opts(options) });
+  }
 }
 
 export class Customers extends Resource {
