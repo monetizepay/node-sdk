@@ -52,7 +52,7 @@ export interface ProductListParams extends ListParams {
   stripe_id?: string;
 }
 
-export type BillingInterval = 'month' | 'year';
+export type BillingInterval = 'week' | 'month' | 'year';
 
 export interface Recurring {
   interval: BillingInterval;
@@ -86,8 +86,11 @@ export interface PriceCreateParams {
   unit_amount: number;
   currency?: string;
   type?: 'one_time' | 'recurring' | null;
-  /** Every 1 month or every 1 year. */
-  recurring?: { interval: BillingInterval; interval_count?: 1 } | null;
+  recurring?:
+    | { interval: 'week'; interval_count?: 1 | 2 }
+    | { interval: 'month'; interval_count?: 1 | 3 | 6 }
+    | { interval: 'year'; interval_count?: 1 }
+    | null;
   active?: boolean;
   lookup_key?: string | null;
   /** Move `lookup_key` from the price that holds it to this one, in the same call. */
@@ -441,22 +444,39 @@ export interface Subscription {
   [key: string]: unknown;
 }
 
-export interface SubscriptionCreateParams {
+export type SubscriptionCreateParams = SubscriptionCreateFields & (
+  | { default_payment_method: string }
+  | { trial_period_days: number; default_payment_method?: string | null }
+);
+
+interface SubscriptionCreateFields {
   merchant_id?: string | null;
   customer: string;
-  /** Exactly one recurring price billed every 1 month or 1 year. */
-  items: Array<{ price: string }>;
-  /** The customer's saved card (required by the API). */
-  default_payment_method: string;
+  items: Array<{ price: string; quantity?: number | null }>;
+  /** A trial can omit the saved card when cardless trials are enabled. */
+  default_payment_method?: string | null;
+  trial_period_days?: number | null;
+  trial_settings?: {
+    end_behavior: { missing_payment_method: 'create_invoice' | 'cancel' | 'pause' };
+  } | null;
   promotion_code?: string | null;
   metadata?: Metadata;
   /** `allow_incomplete` (default): a declined first payment answers the subscription `incomplete`. */
   payment_behavior?: 'allow_incomplete' | 'error_if_incomplete';
 }
 
+type SubscriptionItemChange = { id: string } & (
+  | { price: string; quantity?: number | null }
+  | { price?: string | null; quantity: number }
+);
+
+type DiscountChange = [{ promotion_code: string }] | '' | null;
+
 export interface SubscriptionUpdateParams {
+  promotion_code?: string | null;
+  discounts?: DiscountChange;
   /** A plan change: send items on their own. */
-  items?: Array<{ id: string; price: string }> | null;
+  items?: SubscriptionItemChange[] | null;
   change_timing?: 'period_end' | 'now' | null;
   /** `always_invoice`, required for a change charged now; no other value is accepted. */
   proration_behavior?: 'always_invoice' | null;
@@ -554,9 +574,10 @@ export interface InvoicePayParams {
 }
 
 export interface InvoicePreviewParams {
+  discounts?: DiscountChange;
   subscription: string;
   subscription_details?: {
-    items: Array<{ id: string; price: string }>;
+    items: SubscriptionItemChange[];
     proration_behavior?: 'always_invoice' | null;
     proration_date?: number | null;
   } | null;
@@ -584,6 +605,10 @@ export interface BillingPortalSession {
 }
 
 export interface BillingPortalSessionCreateParams {
+  flow_data?:
+    | { type: 'subscription_cancel'; subscription_cancel: { subscription: string } }
+    | { type: 'payment_method_update'; payment_method_update?: Record<string, unknown> | null }
+    | null;
   customer: string;
   return_url?: string | null;
 }
@@ -608,6 +633,9 @@ export interface BillingSettings {
 
 /** Fields left out stay as they are. */
 export interface BillingSettingsUpdateParams {
+  customer_emails?: Record<string, boolean | number | string | null> | null;
+  late_renewal?: 'charge' | 'hold' | null;
+  cardless_trials?: 'off' | 'on' | null;
   merchant_id?: string | null;
   timezone?: string | null;
   retry_offsets_s?: number[] | null;

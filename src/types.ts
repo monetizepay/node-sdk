@@ -65,7 +65,12 @@ export interface Merchant {
   signup_url?: string | null;
 }
 
+// PENDING OWNER APPROVAL. The API omits processor selection from public OpenAPI.
+export type ProcessorKind = 'poynt' | 'square' | 'stripe';
+
 export interface MerchantCreateParams {
+  /** Sandbox only, subject to the platform's processor settings. */
+  processor_kind?: ProcessorKind | null;
   display_name: string;
   metadata?: Metadata;
 }
@@ -76,6 +81,7 @@ export interface MerchantUpdateParams {
 }
 
 export interface MerchantConnectParams {
+  processor_kind?: ProcessorKind | null;
   /** https only (http://localhost while developing), no credentials or fragment. */
   return_url?: string | null;
 }
@@ -113,10 +119,56 @@ export interface MerchantStateChangedData {
 export interface ProcessorConnection {
   object: string;
   merchant_id: string;
-  connect_url: string;
-  expires_at: number;
-  status?: string;
+  connect_url: string | null;
+  expires_at: number | null;
+  status?: 'pending' | 'connected';
+  connected_account_id?: string | null;
   signup_url?: string | null;
+}
+
+/**
+ * PENDING OWNER APPROVAL. Preview shapes from the processor implementations.
+ * These are type exports only. They do not imply an enabled endpoint.
+ */
+export interface CaptureTimeSettings {
+  object: 'capture_time_settings';
+  merchant_id: string;
+  capture_time_local: string | null;
+  timezone: string | null;
+  authorization_window_hours: number;
+  uses_default_batch?: boolean;
+}
+
+export interface CaptureTimeUpdateParams {
+  /** Merchant-local HH:MM. Send null to restore immediate capture. */
+  capture_time_local: string | null;
+  timezone?: string | null;
+}
+
+/** Square compatibility responses in test mode. */
+export interface SquareDispute {
+  id: string;
+  dispute_id?: string;
+  amount_money?: { amount: number; currency: string };
+  reason?: string;
+  state?: string;
+  due_at?: string;
+  location_id?: string;
+  evidence_ids?: string[];
+  [key: string]: unknown;
+}
+
+export interface SquareDisputePage {
+  disputes: SquareDispute[];
+  cursor?: string;
+}
+
+/** Stripe dispute summary from the merchant settlements view. */
+export interface StripeDispute {
+  id: string;
+  payment_id: string;
+  status: string;
+  updated_at: string;
 }
 
 export interface TestCard {
@@ -127,7 +179,14 @@ export interface TestCard {
   outcome: string;
 }
 
+export interface WalletCapabilities {
+  apple_pay?: boolean;
+  google_pay?: boolean;
+  card_on_file_supported?: false;
+}
+
 export interface CollectConfig {
+  wallets?: WalletCapabilities | null;
   object: 'collect_config';
   merchant_id: string;
   form_url: string;
@@ -187,7 +246,8 @@ export interface DiscoveredDevice {
 
 // ---------------------------------------------------------------- payments
 
-export type PaymentState = 'pending' | 'processing' | 'succeeded' | 'failed' | 'canceled' | 'expired';
+export type PaymentState = 'pending' | 'processing' | 'authorized' | 'succeeded' | 'failed' | 'canceled' | 'expired';
+export type CaptureMethod = 'automatic' | 'manual';
 export type PaymentMethodKind = 'terminal' | 'keyed' | 'card_on_file';
 
 /** Documented `failure_code` values. Treat any other string as unknown, never as a decline. */
@@ -245,6 +305,12 @@ export interface Payment {
   metadata: Metadata;
   terminal_options: TerminalOptions | null;
   state: PaymentState;
+  capture_method?: CaptureMethod;
+  authorized_cents?: number | null;
+  captured_cents?: number | null;
+  /** Unix seconds when the authorization was captured. */
+  captured?: number | null;
+  store_id?: string | null;
   failure_code: PaymentFailureCode | (string & {}) | null;
   expires: number | null;
   card_last4: string | null;
@@ -268,7 +334,14 @@ export interface SavePaymentMethodParams {
   metadata?: Metadata;
 }
 
+export interface PaymentCaptureParams {
+  amount_cents?: number | null;
+  tip_cents?: number | null;
+}
+
 interface PaymentCreateBase {
+  capture_method?: CaptureMethod | null;
+  store_id?: string | null;
   amount_cents: number;
   /** Lowercase ISO 4217. Only `usd` today. */
   currency?: string;

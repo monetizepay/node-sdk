@@ -76,11 +76,12 @@ const OMITTED_IN = {
     'monetizepay_payment_status'],
   CheckoutLineItem: [],
   // Not supported in this release (anchors; proration only exists on a change).
-  SubscriptionCreateParams: ['billing_cycle_anchor', 'proration_behavior'],
+  SubscriptionCreateFields: ['billing_cycle_anchor', 'proration_behavior'],
   // Immutable fields the update schemas list only to answer parameter_immutable.
   PriceUpdateParams: IMMUTABLE, CouponUpdateParams: IMMUTABLE, PromotionCodeUpdateParams: IMMUTABLE,
 };
 const pairs = {
+  MerchantConnectParams: 'ConnectCreate', PaymentCaptureParams: 'CaptureRequest', WalletCapabilities: 'WalletCapabilitiesOut',
   Payment: 'PaymentOut', Refund: 'RefundOut', Merchant: 'MerchantOut', Terminal: 'TerminalOut',
   Customer: 'CustomerOut', PaymentMethod: 'PaymentMethodOut', Event: 'EventOut', Delivery: 'DeliveryOut',
   WebhookEndpoint: 'WebhookEndpointOut', WebhookEndpointWithSecret: 'WebhookEndpointCreated', Platform: 'PlatformOut',
@@ -96,7 +97,7 @@ const pairs = {
   DiscountPreview: 'DiscountPreviewOut', DiscountPreviewParams: 'DiscountPreviewRequest',
   CheckoutSession: 'CheckoutSessionOut', CheckoutSessionCreateParams: 'CheckoutSessionCreate', CheckoutConfirmParams: 'CheckoutConfirm',
   CheckoutLineItem: 'CheckoutLineItemOut',
-  SubscriptionCreateParams: 'SubscriptionCreate', SubscriptionUpdateParams: 'SubscriptionUpdate',
+  SubscriptionCreateFields: 'SubscriptionCreate', SubscriptionUpdateParams: 'SubscriptionUpdate',
   InvoicePayParams: 'InvoicePay', InvoicePreviewParams: 'InvoicePreview',
   BillingPortalSessionCreateParams: 'PortalSessionCreate', BillingSettingsUpdateParams: 'BillingSettingsUpdate',
   TestClockCreateParams: 'TestClockCreate',
@@ -110,7 +111,11 @@ for (const [iface, schemaName] of Object.entries(pairs)) {
   const skip = new Set([...OMITTED, ...(OMITTED_IN[iface] ?? [])]);
   const theirs = new Set(Object.keys(schema.properties ?? {}).filter((f) => !skip.has(f) || ours.has(f)));
   for (const f of theirs) if (!ours.has(f)) problems.push(`${iface} lacks ${schemaName}.${f}`);
-  for (const f of ours) if (!(schema.properties ?? {})[f]) problems.push(`${iface}.${f} is not in ${schemaName}`);
+  for (const f of ours) {
+    // The backend deliberately hides this opt-in field from published OpenAPI.
+    if (f === 'processor_kind' && ['MerchantCreate', 'ConnectCreate'].includes(schemaName)) continue;
+    if (!(schema.properties ?? {})[f]) problems.push(`${iface}.${f} is not in ${schemaName}`);
+  }
 }
 // Payment create: the union of the three method shapes against PaymentCreate.
 const create = new Set([...fields('TerminalPaymentCreateParams'), ...fields('KeyedPaymentCreateParams'), ...fields('CardOnFilePaymentCreateParams')]);

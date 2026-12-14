@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0 (unreleased, PENDING OWNER APPROVAL)
+
+- Refresh the public OpenAPI snapshot and types for payment authorization, capture, stores,
+  wallets, trials, subscription changes and portal flows.
+- Check `connect_url` and `expires_at` for null when a processor account is already connected.
+- Add preview types for Square and Stripe processor selection, merchant capture schedules
+  and processor-specific disputes. These features are outside the public snapshot.
+  This release adds no new resource methods.
+
 ## 0.5.0 (12/08/2026)
 
 - Removed the legacy `ZeroPoint-Account` request header; calls with `account` now send only `MonetizePay-Account`.
