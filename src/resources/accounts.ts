@@ -59,7 +59,7 @@ export class Merchants extends Resource {
 
   /**
    * A link for the merchant's owner to connect a payments account (live), or to get a test
-   * business (test). Send the owner `connect_url`; never post to it.
+   * business (test). When `connect_url` is present, send it to the owner. Never post to it.
    */
   async connect(merchantId: string, params: MerchantConnectParams = {}, options?: RequestOptions): Promise<WithResponse<ProcessorConnection>> {
     requireParams('params', params);
